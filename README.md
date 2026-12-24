@@ -1,0 +1,109 @@
+# zone2 feature board
+
+Feature-request board for [zone2.fyi](https://zone2.fyi): post an idea, vote for the ideas that matter, and let the most wanted requests rise to the top.
+
+**Live site:** [forum.zone2.fyi](https://forum.zone2.fyi)
+
+## What it does
+
+- **Search and filters** — search bar in the header, category chips, Top voted / Newest sorting, and a recent-requests sidebar on the right on desktop.
+- **Feature requests** — name, category, description, what problem it solves, optional display name and contact email, plus a required checkbox confirming the request is new and not a duplicate. The form shows similar existing requests while you type and the server rejects duplicate titles.
+- **Voting** — one vote per browser per request, toggleable. The most voted requests sort to the top, and all requests are sorted that way by default.
+- **Shareable links** — filters and open requests are kept in the URL (`?q=`, `?category=`, `?sort=`, `?request=`), and the detail dialog has a copy-link button.
+- **Anonymous identity** — an HttpOnly cookie issued by the Worker. No account or sign-in is needed.
+- **Light moderation guardrails** — server-side validation at the edge and in Postgres, duplicate-title protection, and rate limits per client and per voter.
+
+## Stack
+
+- React 19, Vite 7, TypeScript
+- Cloudflare Worker (`worker/index.ts`) for `/api/*`
+- Supabase Postgres with RLS and RPC-only access (`supabase/schema.sql`)
+
+## Project layout
+
+```
+src/                 React app (components, lib helpers, styles)
+worker/index.ts      Cloudflare Worker API + static/Pages fallback
+supabase/schema.sql  Tables, indexes, RLS, and RPC functions
+public/              Favicon and Pages headers file
+wrangler.jsonc       Worker config (static assets + /api/*)
+```
+
+## Run locally
+
+Requirements: Node 20+ and npm.
+
+1. Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in the SQL Editor.
+2. Install dependencies and add local secrets:
+
+   ```bash
+   npm install
+   cp .dev.vars.example .dev.vars
+   ```
+
+   Fill in `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `.dev.vars` (Project Settings → API). Use the **anon** key only; never put a service-role key in this project.
+
+3. Start the app:
+
+   ```bash
+   npm run dev
+   ```
+
+   Open <http://localhost:3000>. `wrangler dev` serves the built `dist/` assets and runs `worker/index.ts`; run `npm run build` first after frontend changes if you are not using `npm run preview`.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Local Worker + assets on port 3000 |
+| `npm run build` | Typecheck, build the frontend, and dry-run bundle the Worker |
+| `npm run preview` | Build, then run the local Worker |
+| `npm run pages:build` | Typecheck and build the frontend only (`dist/`) |
+| `npm run deploy` | Build and deploy the single Worker (API + assets) with Wrangler |
+| `npm run typecheck` | TypeScript check only |
+
+## API
+
+| Route | Description |
+| --- | --- |
+| `GET /api/health` | `{ "ok": true }` |
+| `GET /api/board` | All requests sorted by votes, plus `stats`. Sets the `z2_voter` cookie when missing. |
+| `POST /api/requests` | Creates a request. Validates every field, requires `isNewRequest: true`, auto-votes for the author, rate-limits per client and voter. |
+| `POST /api/requests/:id/vote` | Toggles the current browser's vote and returns the new count. |
+
+Error responses use `{ "error": { "code", "message", "fields?" } }`.
+
+## Data and security
+
+- `forum_requests` and `forum_votes` have RLS enabled and direct grants revoked from `anon` and `authenticated`. The browser only calls `forum_get_board`, `forum_create_request`, and `forum_toggle_vote`.
+- All three functions are `SECURITY DEFINER` with a fixed `search_path`, and they validate lengths, categories, email format, duplicate titles (normalized and uniquely indexed), and rate limits.
+- Contact emails and voter/client identifiers are stored for abuse handling but are never returned by the board RPC.
+- Public responses omit emails, voter ids, and client hashes. The anon key is safe to ship to the browser because it can only execute the three RPCs.
+
+## Deploy on Cloudflare
+
+The live site uses two Cloudflare resources in the `mathclass:netowrk` account:
+
+1. **Cloudflare Pages project `forum-zone2-fyi`** — connected to this GitHub repo, builds `main` with `npm run pages:build`, and publishes `dist/` (with `_headers` from `public/`). Pages serves `index.html` for unmatched paths, so client-side URLs work on refresh. It serves the static frontend at `https://forum-zone2-fyi.pages.dev` and redeploys on pushes to `main`.
+2. **Cloudflare Worker `forum-zone2-fyi`** — handles `/api/*` and, when no static-assets binding exists, proxies all other requests to the Pages deployment (override with the `PAGES_ORIGIN` var if the Pages hostname differs). The custom domain `forum.zone2.fyi` is attached to this Worker, so the app and API share one origin.
+
+Required Worker settings:
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `SUPABASE_URL` | plain text | `https://<project-ref>.supabase.co` |
+| `SUPABASE_ANON_KEY` | secret | Supabase anon key |
+| `PAGES_ORIGIN` | plain text (optional) | defaults to `https://forum-zone2-fyi.pages.dev` |
+
+### Single-Worker alternative
+
+`wrangler.jsonc` also builds the frontend into the Worker itself (`npm run build`). To deploy that way instead of Pages:
+
+```bash
+npx wrangler login
+npx wrangler secret put SUPABASE_URL
+npx wrangler secret put SUPABASE_ANON_KEY
+npm run deploy
+```
+
+Then attach `forum.zone2.fyi` as a custom domain for the `forum-zone2-fyi` Worker in the Cloudflare dashboard. When the `ASSETS` binding is present, the Worker serves the built frontend directly and does not proxy to Pages.
