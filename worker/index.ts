@@ -40,6 +40,7 @@ const CATEGORIES = new Set([
   "integrations",
   "messages",
   "progress",
+  "bug-report",
   "other",
 ]);
 
@@ -228,7 +229,7 @@ function parseCreateInput(raw: unknown): {
   }
 
   if (input.description.length < LIMITS.description.min) {
-    fields.description = `Add at least ${LIMITS.description.min} characters so others understand the idea.`;
+    fields.description = `Add at least ${LIMITS.description.min} characters so others understand the request.`;
   } else if (input.description.length > LIMITS.description.max) {
     fields.description = `Keep the description to ${LIMITS.description.max} characters or fewer.`;
   }
