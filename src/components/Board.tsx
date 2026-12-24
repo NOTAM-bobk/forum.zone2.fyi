@@ -34,17 +34,6 @@ interface BoardProps {
   onRetry: () => void;
 }
 
-function EmptyMark() {
-  return (
-    <div className="empty-mark" aria-hidden="true">
-      <span />
-      <span />
-      <span />
-      <span className="empty-mark__dot" />
-    </div>
-  );
-}
-
 function BoardSkeleton() {
   return (
     <section
@@ -130,11 +119,10 @@ export function Board({
     return (
       <section id="board" className="board" aria-labelledby="board-heading">
         <div className="board-message board-message--empty">
-          <EmptyMark />
           <h2 id="board-heading">No requests yet. Start the board.</h2>
           <p>
-            Have an idea that would make zone2 better? Share it. Your request
-            starts with one vote from you, and others can add theirs.
+            Have a feature idea or found a bug? Share it. Your request starts
+            with one vote from you, and others can add theirs.
           </p>
           <button type="button" className="btn btn--primary btn--lg" onClick={onShare}>
             <PlusIcon size={18} />
@@ -163,10 +151,10 @@ export function Board({
     : category !== "all"
       ? sort === "top"
         ? "Ranked by community votes."
-        : "Fresh ideas in this category."
+        : "Fresh requests in this category."
       : sort === "top"
         ? "Ranked by community votes. The top request leads the board."
-        : "Fresh ideas, newest first.";
+        : "Fresh requests, newest first.";
 
   const canFeature =
     sort === "top" && category === "all" && trimmedQuery.length === 0;
@@ -253,7 +241,6 @@ export function Board({
 
       {visibleRequests.length === 0 ? (
         <div className="board-message board-message--empty">
-          <EmptyMark />
           <h3 id="empty-heading">
             {trimmedQuery
               ? `No requests match “${trimmedQuery}”.`
@@ -262,7 +249,7 @@ export function Board({
           <p>
             {trimmedQuery
               ? "Try another word, check a different category, or share this idea if it is new."
-              : "Be the first to share an idea in this category."}
+              : "Be the first to post in this category."}
           </p>
           <div className="board-message__actions">
             {isFiltered && (
