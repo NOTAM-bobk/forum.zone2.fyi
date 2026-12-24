@@ -1,0 +1,7 @@
+# Supabase project used by the forum Worker.
+# Copy this file to .dev.vars for local development, then fill in the values.
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-anon-key
+
+# Optional: Pages origin used when the Worker runs without a static-assets binding.
+# PAGES_ORIGIN=https://forum-zone2-fyi.pages.dev
