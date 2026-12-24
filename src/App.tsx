@@ -1,0 +1,564 @@
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Board } from "./components/Board";
+import { Header } from "./components/Header";
+import { Hero } from "./components/Hero";
+import { RequestComposer } from "./components/RequestComposer";
+import { RequestDetail } from "./components/RequestDetail";
+import { Sidebar } from "./components/Sidebar";
+import { Toast, type ToastMessage } from "./components/Toast";
+import {
+  createRequest,
+  errorMessage,
+  fetchBoard,
+  toggleVote,
+} from "./lib/api";
+import {
+  CATEGORIES,
+  getCategory,
+  isCategoryKey,
+} from "./lib/categories";
+import type {
+  CategoryFilter,
+  CategoryKey,
+  FeatureRequest,
+  NewRequestInput,
+  SortMode,
+} from "./lib/types";
+
+interface InitialState {
+  query: string;
+  category: CategoryFilter;
+  sort: SortMode;
+  requestId: string | null;
+}
+
+function readInitialState(): InitialState {
+  const params = new URLSearchParams(window.location.search);
+  const categoryParam = params.get("category");
+  const requestParam = params.get("request");
+  return {
+    query: params.get("q") ?? "",
+    category: isCategoryKey(categoryParam) ? categoryParam : "all",
+    sort: params.get("sort") === "newest" ? "newest" : "top",
+    requestId:
+      requestParam && requestParam.length <= 64 ? requestParam : null,
+  };
+}
+
+function emptyCategoryCounts(): Record<CategoryFilter, number> {
+  const counts = { all: 0 } as Record<CategoryFilter, number>;
+  for (const category of CATEGORIES) counts[category.key] = 0;
+  return counts;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+export default function App() {
+  const initialStateRef = useRef<InitialState | null>(null);
+  if (initialStateRef.current === null) {
+    initialStateRef.current = readInitialState();
+  }
+  const initialState = initialStateRef.current;
+
+  const [requests, setRequests] = useState<FeatureRequest[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState(initialState.query);
+  const [category, setCategory] = useState<CategoryFilter>(initialState.category);
+  const [sort, setSort] = useState<SortMode>(initialState.sort);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialState.requestId,
+  );
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerSeed, setComposerSeed] = useState<{
+    title: string;
+    category: CategoryKey | "";
+  } | null>(null);
+  const [pendingVotes, setPendingVotes] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const requestsRef = useRef<FeatureRequest[] | null>(null);
+  const pendingVotesRef = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<number | null>(null);
+  const lastRefreshRef = useRef(0);
+  const canRefreshRef = useRef(true);
+
+  canRefreshRef.current =
+    !composerOpen && selectedId === null && pendingVotesRef.current.size === 0;
+
+  useEffect(() => {
+    requestsRef.current = requests;
+  }, [requests]);
+
+  const loadBoard = useCallback(
+    async (mode: "initial" | "retry" | "silent" = "initial") => {
+      if (mode === "silent") {
+        if (!canRefreshRef.current) return;
+        const now = Date.now();
+        if (now - lastRefreshRef.current < 4000) return;
+        lastRefreshRef.current = now;
+      }
+
+      if (mode !== "silent") {
+        setLoading(true);
+        setLoadError(null);
+      }
+
+      try {
+        const list = await fetchBoard();
+        lastRefreshRef.current = Date.now();
+        setRequests(list);
+        setLoadError(null);
+      } catch (error) {
+        if (mode === "silent" && requestsRef.current) return;
+        setRequests(null);
+        setLoadError(
+          errorMessage(
+            error,
+            "Could not reach the board. Check your connection and try again.",
+          ),
+        );
+      } finally {
+        if (mode !== "silent") setLoading(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    void loadBoard("initial");
+  }, [loadBoard]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void loadBoard("silent");
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [loadBoard]);
+
+  useEffect(() => {
+    if (loading || !requests || !selectedId) return;
+    if (!requests.some((request) => request.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [loading, requests, selectedId]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    const trimmedQuery = query.trim();
+    if (trimmedQuery) params.set("q", trimmedQuery);
+    if (category !== "all") params.set("category", category);
+    if (sort !== "top") params.set("sort", sort);
+    if (selectedId) params.set("request", selectedId);
+
+    const search = params.toString();
+    const next = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) window.history.replaceState(null, "", next);
+  }, [query, category, sort, selectedId]);
+
+  const showToast = useCallback(
+    (tone: ToastMessage["tone"], message: string) => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      const nextToast: ToastMessage = { id: Date.now(), tone, message };
+      setToast(nextToast);
+      toastTimerRef.current = window.setTimeout(
+        () => {
+          setToast((current) =>
+            current?.id === nextToast.id ? null : current,
+          );
+        },
+        tone === "error" ? 6500 : 4200,
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        target !== null &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      const isQuickOpen =
+        (event.key === "/" &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.altKey) ||
+        ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k");
+
+      if (!isQuickOpen || isTyping) return;
+      if (document.querySelector("dialog[open]")) return;
+
+      event.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const allRequests = useMemo(() => requests ?? [], [requests]);
+
+  const deferredQuery = useDeferredValue(query);
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
+
+  const searchMatched = useMemo(() => {
+    if (!normalizedQuery) return allRequests;
+    const terms = normalizedQuery.split(/\s+/).filter(Boolean);
+    return allRequests.filter((request) => {
+      const haystack =
+        `${request.title} ${request.description} ${request.useCase} ${request.authorName} ${getCategory(request.category).label}`.toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
+  }, [allRequests, normalizedQuery]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = emptyCategoryCounts();
+    counts.all = searchMatched.length;
+    for (const request of searchMatched) {
+      counts[request.category] += 1;
+    }
+    return counts;
+  }, [searchMatched]);
+
+  const visibleRequests = useMemo(() => {
+    const base =
+      category === "all"
+        ? searchMatched
+        : searchMatched.filter((request) => request.category === category);
+
+    return [...base].sort((a, b) => {
+      if (sort === "newest") {
+        return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      }
+      return (
+        b.voteCount - a.voteCount ||
+        Date.parse(a.createdAt) - Date.parse(b.createdAt)
+      );
+    });
+  }, [searchMatched, category, sort]);
+
+  const recentRequests = useMemo(
+    () =>
+      [...allRequests]
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .slice(0, 5),
+    [allRequests],
+  );
+
+  const totalVotes = useMemo(
+    () => allRequests.reduce((sum, request) => sum + request.voteCount, 0),
+    [allRequests],
+  );
+
+  const selectedRequest = selectedId
+    ? allRequests.find((request) => request.id === selectedId) ?? null
+    : null;
+
+  const openComposer = useCallback(
+    (seed?: { title?: string; category?: CategoryKey | "" }) => {
+      setComposerSeed({
+        title: (seed?.title ?? "").slice(0, 70),
+        category:
+          seed?.category !== undefined
+            ? seed.category
+            : category === "all"
+              ? ""
+              : category,
+      });
+      setComposerOpen(true);
+    },
+    [category],
+  );
+
+  const closeComposer = useCallback(() => {
+    setComposerOpen(false);
+    setComposerSeed(null);
+  }, []);
+
+  const handleViewFromComposer = useCallback((id: string) => {
+    setComposerOpen(false);
+    setComposerSeed(null);
+    setSelectedId(id);
+  }, []);
+
+  const handleCreate = useCallback(
+    async (input: NewRequestInput): Promise<FeatureRequest> => {
+      const created = await createRequest(input);
+      setRequests((previous) => [
+        created,
+        ...(previous ?? []).filter((request) => request.id !== created.id),
+      ]);
+      setQuery("");
+      setCategory("all");
+      setSort("newest");
+      setComposerOpen(false);
+      setComposerSeed(null);
+      setHighlightedId(created.id);
+      showToast("success", "Request posted. It is on the board.");
+      return created;
+    },
+    [showToast],
+  );
+
+  useEffect(() => {
+    if (!highlightedId || composerOpen) return;
+
+    const scrollTimer = window.setTimeout(() => {
+      const element = document.getElementById(`request-${highlightedId}`);
+      if (!element) return;
+      element.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "center",
+      });
+    }, 140);
+    const clearTimer = window.setTimeout(() => setHighlightedId(null), 5200);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightedId, composerOpen]);
+
+  const voteRequest = useCallback(async (id: string) => {
+    if (pendingVotesRef.current.has(id)) return;
+    const current = requestsRef.current?.find((request) => request.id === id);
+    if (!current) return;
+
+    const previousVoteCount = current.voteCount;
+    const previousHasVoted = current.hasVoted;
+
+    const nextPending = new Set(pendingVotesRef.current);
+    nextPending.add(id);
+    pendingVotesRef.current = nextPending;
+    setPendingVotes(new Set(nextPending));
+
+    setRequests((previous) =>
+      previous
+        ? previous.map((request) =>
+            request.id === id
+              ? {
+                  ...request,
+                  voteCount: Math.max(
+                    0,
+                    request.voteCount + (request.hasVoted ? -1 : 1),
+                  ),
+                  hasVoted: !request.hasVoted,
+                }
+              : request,
+          )
+        : previous,
+    );
+
+    try {
+      const result = await toggleVote(id);
+      setRequests((previous) =>
+        previous
+          ? previous.map((request) =>
+              request.id === id
+                ? {
+                    ...request,
+                    voteCount: result.voteCount,
+                    hasVoted: result.hasVoted,
+                  }
+                : request,
+            )
+          : previous,
+      );
+    } catch (error) {
+      setRequests((previous) =>
+        previous
+          ? previous.map((request) =>
+              request.id === id
+                ? {
+                    ...request,
+                    voteCount: previousVoteCount,
+                    hasVoted: previousHasVoted,
+                  }
+                : request,
+            )
+          : previous,
+      );
+      throw error;
+    } finally {
+      const remaining = new Set(pendingVotesRef.current);
+      remaining.delete(id);
+      pendingVotesRef.current = remaining;
+      setPendingVotes(new Set(remaining));
+    }
+  }, []);
+
+  const handleBoardVote = useCallback(
+    async (id: string) => {
+      try {
+        await voteRequest(id);
+      } catch (error) {
+        showToast(
+          "error",
+          errorMessage(error, "Your vote could not be saved. Please try again."),
+        );
+      }
+    },
+    [voteRequest, showToast],
+  );
+
+  const handleSeeTop = useCallback(() => {
+    setQuery("");
+    setCategory("all");
+    setSort("top");
+    window.requestAnimationFrame(() => {
+      document.getElementById("board")?.scrollIntoView({
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  }, []);
+
+  const handleClearFilters = useCallback(() => {
+    setQuery("");
+    setCategory("all");
+  }, []);
+
+  const handleRetry = useCallback(() => {
+    void loadBoard("retry");
+  }, [loadBoard]);
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#board">
+        Skip to requests
+      </a>
+
+      <Header
+        query={query}
+        onQueryChange={setQuery}
+        onShare={() => openComposer()}
+        searchInputRef={searchInputRef}
+      />
+
+      <main className="page">
+        <div className="layout">
+          <div className="layout__main">
+            <Hero
+              requestCount={allRequests.length}
+              voteCount={totalVotes}
+              onShare={() => openComposer()}
+              onSeeTop={handleSeeTop}
+            />
+            <Board
+              category={category}
+              sort={sort}
+              query={deferredQuery}
+              totalCount={allRequests.length}
+              categoryCounts={categoryCounts}
+              visibleRequests={visibleRequests}
+              loading={loading}
+              error={loadError}
+              pendingVotes={pendingVotes}
+              highlightedId={highlightedId}
+              onCategoryChange={setCategory}
+              onSortChange={setSort}
+              onVote={(id) => {
+                void handleBoardVote(id);
+              }}
+              onOpen={setSelectedId}
+              onShare={() => openComposer()}
+              onShareIdea={(title) => openComposer({ title })}
+              onClearFilters={handleClearFilters}
+              onRetry={handleRetry}
+            />
+          </div>
+
+          <Sidebar
+            recentRequests={recentRequests}
+            loading={loading}
+            error={loadError}
+            onSelectRequest={setSelectedId}
+            onRetry={handleRetry}
+          />
+        </div>
+
+        <footer className="site-footer">
+          <div className="site-footer__brand">
+            <span className="brand__mark brand__mark--small" aria-hidden="true">
+              2
+            </span>
+            <span>
+              <strong>zone2 feature board</strong>
+              <span>Built for the zone2 community.</span>
+            </span>
+          </div>
+          <p className="site-footer__note">
+            Share one clear idea. Vote for what matters. Top requests rise.
+          </p>
+          <nav className="site-footer__links" aria-label="Footer links">
+            <a href="https://zone2.fyi">zone2.fyi</a>
+            <a
+              href="https://github.com/NOTAM-bobk/forum.zone2.fyi"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub
+            </a>
+          </nav>
+        </footer>
+      </main>
+
+      {composerOpen && (
+        <RequestComposer
+          initialTitle={composerSeed?.title ?? ""}
+          initialCategory={composerSeed?.category ?? ""}
+          requests={allRequests}
+          onClose={closeComposer}
+          onSubmit={handleCreate}
+          onViewRequest={handleViewFromComposer}
+        />
+      )}
+
+      {selectedRequest && (
+        <RequestDetail
+          request={selectedRequest}
+          pending={pendingVotes.has(selectedRequest.id)}
+          onVote={voteRequest}
+          onClose={() => setSelectedId(null)}
+        />
+      )}
+
+      {toast && (
+        <Toast
+          key={toast.id}
+          toast={toast}
+          onDismiss={() => setToast(null)}
+        />
+      )}
+    </div>
+  );
+}
