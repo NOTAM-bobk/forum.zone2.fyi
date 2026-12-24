@@ -16,14 +16,17 @@ Feature-request board for [zone2.fyi](https://zone2.fyi): post an idea, vote for
 ## Stack
 
 - React 19, Vite 7, TypeScript
-- Cloudflare Worker (`worker/index.ts`) for `/api/*`
+- Cloudflare Pages + Pages Functions (`functions/api/[[path]].ts`) for the app and `/api/*`
+- Cloudflare Worker proxy (`worker/proxy.js`) for the custom domain, plus a single-Worker option (`worker/index.ts`)
 - Supabase Postgres with RLS and RPC-only access (`supabase/schema.sql`)
 
 ## Project layout
 
 ```
 src/                 React app (components, lib helpers, styles)
-worker/index.ts      Cloudflare Worker API + static/Pages fallback
+functions/api/       Pages Function that serves /api/* via worker/index.ts
+worker/index.ts      API handler + Cloudflare Worker entry (local dev / single Worker)
+worker/proxy.js      Edge proxy for forum.zone2.fyi -> Pages
 supabase/schema.sql  Tables, indexes, RLS, and RPC functions
 public/              Favicon and Pages headers file
 wrangler.jsonc       Worker config (static assets + /api/*)
@@ -84,20 +87,21 @@ Error responses use `{ "error": { "code", "message", "fields?" } }`.
 
 The live site uses two Cloudflare resources in the `mathclass:netowrk` account:
 
-1. **Cloudflare Pages project `forum-zone2-fyi`** — connected to this GitHub repo, builds `main` with `npm run pages:build`, and publishes `dist/` (with `_headers` from `public/`). Pages serves `index.html` for unmatched paths, so client-side URLs work on refresh. It serves the static frontend at `https://forum-zone2-fyi.pages.dev` and redeploys on pushes to `main`.
-2. **Cloudflare Worker `forum-zone2-fyi`** — handles `/api/*` and, when no static-assets binding exists, proxies all other requests to the Pages deployment (override with the `PAGES_ORIGIN` var if the Pages hostname differs). The custom domain `forum.zone2.fyi` is attached to this Worker, so the app and API share one origin.
+1. **Cloudflare Pages project `forum-zone2-fyi`** — connected to this GitHub repo, builds `main` with `npm run pages:build`, and publishes `dist/` (with `_headers` from `public/`). Pages serves `index.html` for unmatched paths, so client-side URLs work on refresh. The Pages Function in `functions/api/[[path]].ts` runs the same handler as `worker/index.ts` for `/api/*`, so the site and API are served from `https://forum-zone2-fyi.pages.dev` and redeploy on pushes to `main`.
+2. **Cloudflare Worker `forum-zone2-fyi`** — runs the small edge proxy in `worker/proxy.js`, forwarding requests on the custom domain `forum.zone2.fyi` to the Pages deployment. The custom domain is attached to this Worker, so the app and API share one origin. To deploy the proxy from source, use `npx wrangler deploy -c wrangler.proxy.jsonc` (or paste `worker/proxy.js` in the Worker editor).
 
-Required Worker settings:
+Required Pages production environment variables (Settings → Environment variables, or Deployment configs):
 
 | Name | Type | Value |
 | --- | --- | --- |
 | `SUPABASE_URL` | plain text | `https://<project-ref>.supabase.co` |
 | `SUPABASE_ANON_KEY` | secret | Supabase anon key |
-| `PAGES_ORIGIN` | plain text (optional) | defaults to `https://forum-zone2-fyi.pages.dev` |
+
+Local `wrangler dev` and the single-Worker alternative below read the same names from `.dev.vars` (plus an optional `PAGES_ORIGIN` override for the Pages fallback).
 
 ### Single-Worker alternative
 
-`wrangler.jsonc` also builds the frontend into the Worker itself (`npm run build`). To deploy that way instead of Pages:
+`wrangler.jsonc` also builds the frontend into the Worker itself (`npm run build`). To run everything in one Worker instead of Pages + proxy:
 
 ```bash
 npx wrangler login
