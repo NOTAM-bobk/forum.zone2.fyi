@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppSidebar } from "./components/AppSidebar";
 import { Board } from "./components/Board";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
@@ -447,6 +448,10 @@ export default function App() {
     setCategory("all");
   }, []);
 
+  const handleBoardSort = useCallback((next: SortMode) => {
+    setSort(next);
+  }, []);
+
   const handleRetry = useCallback(() => {
     void loadBoard("retry");
   }, [loadBoard]);
@@ -457,80 +462,95 @@ export default function App() {
         Skip to requests
       </a>
 
-      <Header
-        query={query}
-        onQueryChange={setQuery}
-        onShare={() => openComposer()}
-        searchInputRef={searchInputRef}
+      <AppSidebar
+        category={category}
+        sort={sort}
+        categoryCounts={categoryCounts}
+        onSelectCategory={setCategory}
+        onSelectSort={handleBoardSort}
       />
 
-      <main className="page">
-        <div className="layout">
-          <div className="layout__main">
-            <Hero
-              requestCount={allRequests.length}
-              voteCount={totalVotes}
-              onShare={() => openComposer()}
-              onSeeTop={handleSeeTop}
-            />
-            <Board
-              category={category}
-              sort={sort}
-              query={deferredQuery}
-              totalCount={allRequests.length}
-              categoryCounts={categoryCounts}
-              visibleRequests={visibleRequests}
+      <div className="app-frame">
+        <Header
+          query={query}
+          onQueryChange={setQuery}
+          onShare={() => openComposer()}
+          searchInputRef={searchInputRef}
+        />
+
+        <main className="page">
+          <div className="layout">
+            <div className="layout__main">
+              <Hero
+                requestCount={allRequests.length}
+                voteCount={totalVotes}
+                onShare={() => openComposer()}
+                onSeeTop={handleSeeTop}
+              />
+              <Board
+                category={category}
+                sort={sort}
+                query={deferredQuery}
+                totalCount={allRequests.length}
+                categoryCounts={categoryCounts}
+                visibleRequests={visibleRequests}
+                loading={loading}
+                error={loadError}
+                pendingVotes={pendingVotes}
+                highlightedId={highlightedId}
+                onCategoryChange={setCategory}
+                onSortChange={setSort}
+                onVote={(id) => {
+                  void handleBoardVote(id);
+                }}
+                onOpen={setSelectedId}
+                onShare={() => openComposer()}
+                onShareIdea={(title) => openComposer({ title })}
+                onClearFilters={handleClearFilters}
+                onRetry={handleRetry}
+              />
+            </div>
+
+            <Sidebar
+              recentRequests={recentRequests}
               loading={loading}
               error={loadError}
-              pendingVotes={pendingVotes}
-              highlightedId={highlightedId}
-              onCategoryChange={setCategory}
-              onSortChange={setSort}
-              onVote={(id) => {
-                void handleBoardVote(id);
-              }}
-              onOpen={setSelectedId}
-              onShare={() => openComposer()}
-              onShareIdea={(title) => openComposer({ title })}
-              onClearFilters={handleClearFilters}
+              onSelectRequest={setSelectedId}
               onRetry={handleRetry}
             />
           </div>
 
-          <Sidebar
-            recentRequests={recentRequests}
-            loading={loading}
-            error={loadError}
-            onSelectRequest={setSelectedId}
-            onRetry={handleRetry}
-          />
-        </div>
-
-        <footer className="site-footer">
-          <div className="site-footer__brand">
-            <span className="brand__mark brand__mark--small" aria-hidden="true">
-              2
-            </span>
-            <span>
-              <strong>zone2 feature board</strong>
-              <span>Built for the zone2 community.</span>
-            </span>
-          </div>
-          <p className="site-footer__note">
-            Share one clear idea. Vote for what matters. Top requests rise.
-          </p>
-          <nav className="site-footer__links" aria-label="Footer links">
-            <a href="https://zone2.fyi">zone2.fyi</a>
-            <a
-              href="https://github.com/NOTAM-bobk/forum.zone2.fyi"
-              target="_blank"
-              rel="noreferrer"
-            >
-              GitHub
-            </a>
-          </nav>
-        </footer>
-      </main>
+          <footer className="site-footer">
+            <div className="site-footer__brand">
+              <img
+                className="brand__mark brand__mark--small"
+                src="/brand-mark.webp"
+                width={26}
+                height={26}
+                alt=""
+                draggable={false}
+              />
+              <span className="site-footer__text">
+                <strong>zone2 feature board</strong>
+                <span>Built for the zone2 community.</span>
+              </span>
+            </div>
+            <p className="site-footer__note">
+              Share one clear idea. Vote for what matters. Top requests rise.
+            </p>
+            <nav className="site-footer__links" aria-label="Footer links">
+              <a href="https://zone2.fyi">zone2.fyi</a>
+              <a
+                href="https://github.com/NOTAM-bobk/forum.zone2.fyi"
+                target="_blank"
+                rel="noreferrer"
+              >
+                GitHub
+              </a>
+            </nav>
+          </footer>
+        </main>
+      </div>
 
       {composerOpen && (
         <RequestComposer
