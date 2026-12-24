@@ -30,6 +30,7 @@ export function RequestDetail({
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimer = useRef<number | null>(null);
   const category = getCategory(request.category);
+  const isBug = request.category === "bug-report";
   const postedBy =
     request.authorName === "Anonymous athlete"
       ? "Posted anonymously"
@@ -135,12 +136,16 @@ export function RequestDetail({
         )}
 
         <section className="detail__section" aria-labelledby="detail-idea-heading">
-          <h3 id="detail-idea-heading">The idea</h3>
+          <h3 id="detail-idea-heading">
+            {isBug ? "What goes wrong" : "The idea"}
+          </h3>
           <p>{request.description}</p>
         </section>
 
         <section className="detail__section" aria-labelledby="detail-why-heading">
-          <h3 id="detail-why-heading">Why it matters</h3>
+          <h3 id="detail-why-heading">
+            {isBug ? "How it affects you" : "Why it matters"}
+          </h3>
           <p>{request.useCase}</p>
         </section>
 

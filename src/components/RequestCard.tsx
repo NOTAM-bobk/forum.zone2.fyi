@@ -1,5 +1,5 @@
 import { getCategory } from "../lib/categories";
-import { formatFullDate, padRank, timeAgo } from "../lib/format";
+import { formatFullDate, timeAgo } from "../lib/format";
 import type { FeatureRequest } from "../lib/types";
 import { ArrowRightIcon } from "./Icons";
 import { VoteButton } from "./VoteButton";
@@ -104,7 +104,7 @@ export function RequestCard({
 
       {rank !== undefined && (
         <div className="request-card__rank" aria-hidden="true">
-          {padRank(rank)}
+          {rank}
         </div>
       )}
     </article>

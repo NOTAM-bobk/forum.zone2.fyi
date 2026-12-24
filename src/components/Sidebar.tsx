@@ -43,7 +43,7 @@ export function Sidebar({
         ) : recentRequests.length === 0 ? (
           <div className="recent-empty">
             <p className="recent-empty__title">Nothing here yet.</p>
-            <p>Your idea could be the first one on the board.</p>
+            <p>You could be the first to post.</p>
           </div>
         ) : (
           <ol className="recent-list">
@@ -93,8 +93,8 @@ export function Sidebar({
               1
             </span>
             <div>
-              <strong>Share one clear idea.</strong>
-              <p>Search first, then describe the feature and the problem it solves.</p>
+              <strong>Share one clear request.</strong>
+              <p>Search first, then describe the feature or bug and why it matters.</p>
             </div>
           </li>
           <li>
@@ -111,7 +111,7 @@ export function Sidebar({
               3
             </span>
             <div>
-              <strong>Top ideas rise.</strong>
+              <strong>Top requests rise.</strong>
               <p>The most voted requests move to the top of the board.</p>
             </div>
           </li>

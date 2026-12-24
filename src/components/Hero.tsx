@@ -1,5 +1,4 @@
 import { ArrowDownIcon, PlusIcon } from "./Icons";
-import { pluralize } from "../lib/format";
 
 interface HeroProps {
   requestCount: number;
@@ -21,12 +20,12 @@ export function Hero({
       <div className="hero__content">
         <p className="hero__kicker">Feature board</p>
         <h1 id="hero-heading" className="hero__title">
-          What should zone2 build next?
+          What should zone2 build or fix next?
         </h1>
         <p className="hero__copy">
-          Share the feature that would make your training week easier. Vote for
-          the ideas you want most, and watch the highest-voted requests rise to
-          the top of the board.
+          Share a feature idea or report a bug. Vote for the fixes and ideas
+          you want most, and watch the highest-voted requests rise to the top
+          of the board.
         </p>
         <div className="hero__actions">
           <button
@@ -48,11 +47,9 @@ export function Hero({
             </button>
           )}
         </div>
-        <p className="hero__meta">
-          {hasRequests
-            ? `${requestCount} ${pluralize(requestCount, "request")} from the community. ${voteCount} ${pluralize(voteCount, "vote")} cast so far.`
-            : "No requests yet. Yours could be the first."}
-        </p>
+        {!hasRequests && (
+          <p className="hero__meta">No requests yet. Yours could be the first.</p>
+        )}
       </div>
 
       <dl className="hero__stats">

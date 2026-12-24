@@ -47,7 +47,7 @@ export function Header({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="Search requests, features, or people"
-            aria-label="Search feature requests"
+            aria-label="Search requests"
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
