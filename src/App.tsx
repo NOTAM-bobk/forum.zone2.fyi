@@ -536,7 +536,7 @@ export default function App() {
               </span>
             </div>
             <p className="site-footer__note">
-              Share one clear idea. Vote for what matters. Top requests rise.
+              Share a feature or bug. Vote for what matters. Top requests rise.
             </p>
             <nav className="site-footer__links" aria-label="Footer links">
               <a href="https://zone2.fyi">zone2.fyi</a>
