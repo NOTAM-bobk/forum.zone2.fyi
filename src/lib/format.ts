@@ -36,7 +36,3 @@ export function formatFullDate(iso: string): string {
     year: "numeric",
   });
 }
-
-export function padRank(rank: number): string {
-  return String(rank).padStart(2, "0");
-}

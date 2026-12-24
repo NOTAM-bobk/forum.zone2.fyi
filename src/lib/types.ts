@@ -6,6 +6,7 @@ export type CategoryKey =
   | "integrations"
   | "messages"
   | "progress"
+  | "bug-report"
   | "other";
 
 export type CategoryFilter = "all" | CategoryKey;

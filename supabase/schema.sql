@@ -27,9 +27,15 @@ create table if not exists public.forum_requests (
   constraint forum_requests_description_len check (char_length(description) >= 20 and char_length(description) <= 400),
   constraint forum_requests_use_case_len check (char_length(use_case) >= 10 and char_length(use_case) <= 300),
   constraint forum_requests_category_check check (
-    category in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'other')
+    category in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other')
   ),
   constraint forum_requests_new_check check (is_new_request is true)
+);
+
+-- Keep existing databases in sync when the category list grows.
+alter table public.forum_requests drop constraint if exists forum_requests_category_check;
+alter table public.forum_requests add constraint forum_requests_category_check check (
+  category in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other')
 );
 
 create table if not exists public.forum_votes (
@@ -143,7 +149,7 @@ begin
   if char_length(v_use_case) < 10 or char_length(v_use_case) > 300 then
     raise exception 'invalid_use_case';
   end if;
-  if v_category not in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'other') then
+  if v_category not in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other') then
     raise exception 'invalid_category';
   end if;
   if v_author_name is not null and (char_length(v_author_name) < 2 or char_length(v_author_name) > 32) then

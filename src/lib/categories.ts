@@ -13,6 +13,7 @@ export const CATEGORIES: CategoryMeta[] = [
   { key: "integrations", label: "Integrations" },
   { key: "messages", label: "Messages & crew" },
   { key: "progress", label: "Progress" },
+  { key: "bug-report", label: "Bug reports" },
   { key: "other", label: "Something else" },
 ];
 
