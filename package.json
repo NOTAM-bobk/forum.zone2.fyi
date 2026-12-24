@@ -1,0 +1,26 @@
+{
+  "name": "forum-zone2-fyi",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 3000 --ip 0.0.0.0",
+    "build": "tsc --noEmit && vite build && wrangler deploy --dry-run --outdir worker-dist",
+    "pages:build": "tsc --noEmit && vite build",
+    "preview": "npm run build && npm run dev",
+    "deploy": "npm run build && wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0",
+    "wrangler": "^4.55.0"
+  }
+}
