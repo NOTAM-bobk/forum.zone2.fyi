@@ -15,13 +15,18 @@ export function Header({
   searchInputRef,
 }: HeaderProps) {
   return (
-    <header className="site-header">
-      <div className="site-header__inner">
-        <a className="brand" href="/" aria-label="zone2 feature board, home">
-          <span className="brand__mark" aria-hidden="true">
-            2
-          </span>
-          <span className="brand__name">zone2</span>
+    <header className="topbar">
+      <div className="topbar__inner">
+        <a className="brand topbar__brand" href="/" aria-label="zone2 feature board, home">
+          <img
+            className="brand__mark"
+            src="/brand-mark.webp"
+            width={28}
+            height={28}
+            alt=""
+            draggable={false}
+          />
+          <span className="brand__name">zone2.fyi</span>
           <span className="brand__slash" aria-hidden="true">
             /
           </span>
@@ -33,7 +38,7 @@ export function Header({
           role="search"
           onSubmit={(event) => event.preventDefault()}
         >
-          <SearchIcon className="search__icon" size={19} />
+          <SearchIcon className="search__icon" size={17} strokeWidth={1.9} />
           <input
             ref={searchInputRef}
             id="board-search"
@@ -58,7 +63,7 @@ export function Header({
                 searchInputRef.current?.focus();
               }}
             >
-              <XIcon size={16} />
+              <XIcon size={15} />
             </button>
           ) : (
             <kbd className="search__kbd" aria-hidden="true">
@@ -67,22 +72,23 @@ export function Header({
           )}
         </form>
 
-        <div className="site-header__actions">
+        <div className="topbar__actions">
           <a
             className="header-link"
             href="https://zone2.fyi"
             target="_blank"
             rel="noreferrer"
+            aria-label="zone2.fyi"
           >
-            zone2.fyi
-            <ExternalLinkIcon size={13} />
+            <span className="header-link__label">zone2.fyi</span>
+            <ExternalLinkIcon size={13} strokeWidth={1.9} />
           </a>
           <button
             type="button"
             className="btn btn--primary btn--sm btn--header"
             onClick={onShare}
           >
-            <PlusIcon size={17} />
+            <PlusIcon size={16} strokeWidth={2.1} />
             <span className="btn__label-long">Share an idea</span>
             <span className="btn__label-short">Share</span>
           </button>

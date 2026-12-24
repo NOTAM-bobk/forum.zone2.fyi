@@ -19,10 +19,9 @@ export function Hero({
   return (
     <section className="hero" aria-labelledby="hero-heading">
       <div className="hero__content">
-        <p className="hero__kicker">For runners, riders, and triathletes</p>
+        <p className="hero__kicker">Feature board</p>
         <h1 id="hero-heading" className="hero__title">
-          <span className="hero__line">What should</span>
-          <span className="hero__line">zone2 build next?</span>
+          What should zone2 build next?
         </h1>
         <p className="hero__copy">
           Share the feature that would make your training week easier. Vote for
@@ -32,20 +31,20 @@ export function Hero({
         <div className="hero__actions">
           <button
             type="button"
-            className="btn btn--signal btn--lg"
+            className="btn btn--primary btn--lg"
             onClick={onShare}
           >
-            <PlusIcon size={19} />
+            <PlusIcon size={18} strokeWidth={2.1} />
             Share a request
           </button>
           {hasRequests && (
             <button
               type="button"
-              className="btn btn--on-dark btn--lg"
+              className="btn btn--ghost btn--lg"
               onClick={onSeeTop}
             >
               See top voted
-              <ArrowDownIcon size={17} />
+              <ArrowDownIcon size={16} strokeWidth={1.9} />
             </button>
           )}
         </div>
@@ -55,6 +54,17 @@ export function Hero({
             : "No requests yet. Yours could be the first."}
         </p>
       </div>
+
+      <dl className="hero__stats">
+        <div className="hero-stat">
+          <dt>Requests</dt>
+          <dd>{requestCount}</dd>
+        </div>
+        <div className="hero-stat">
+          <dt>Votes cast</dt>
+          <dd>{voteCount}</dd>
+        </div>
+      </dl>
     </section>
   );
 }
