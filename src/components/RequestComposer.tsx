@@ -91,6 +91,7 @@ export function RequestComposer({
     () => findSimilarRequests(title, requests),
     [title, requests],
   );
+  const isBug = category === "bug-report";
 
   function clearFieldError(field: FieldName) {
     setErrors((previous) => {
@@ -114,9 +115,9 @@ export function RequestComposer({
     const cleanEmail = contactEmail.trim().toLowerCase();
 
     if (cleanTitle.length < 4) {
-      next.title = "Give your request a name with at least 4 characters.";
+      next.title = "Give it a title with at least 4 characters.";
     } else if (cleanTitle.length > 70) {
-      next.title = "Keep the feature name to 70 characters or fewer.";
+      next.title = "Keep the title to 70 characters or fewer.";
     }
 
     if (!category) {
@@ -125,13 +126,15 @@ export function RequestComposer({
 
     if (cleanDescription.length < 20) {
       next.description =
-        "Add at least 20 characters so others understand the idea.";
+        "Add at least 20 characters so others understand the request.";
     } else if (cleanDescription.length > 400) {
       next.description = "Keep the description to 400 characters or fewer.";
     }
 
     if (cleanUseCase.length < 10) {
-      next.useCase = "Tell us what this would help you do.";
+      next.useCase = isBug
+        ? "Tell us how this affects you."
+        : "Tell us what this would help you do.";
     } else if (cleanUseCase.length > 300) {
       next.useCase = "Keep this to 300 characters or fewer.";
     }
@@ -212,7 +215,7 @@ export function RequestComposer({
           <div>
             <p className="sheet__kicker">New request</p>
             <h2 id="composer-heading" className="sheet__title">
-              Share a feature idea
+              Share an idea or a bug
             </h2>
           </div>
           <button
@@ -244,13 +247,13 @@ export function RequestComposer({
 
             <section className="form-section" aria-labelledby="form-idea-heading">
               <h3 id="form-idea-heading" className="form-section__title">
-                The idea
+                {isBug ? "The bug" : "The idea"}
               </h3>
 
               <div className="field">
                 <div className="field__top">
                   <label className="field__label" htmlFor="composer-title">
-                    Feature name <span className="req" aria-hidden="true">*</span>
+                    Title <span className="req" aria-hidden="true">*</span>
                   </label>
                   <span className="field__count" aria-hidden="true">
                     {title.length}/70
@@ -267,7 +270,11 @@ export function RequestComposer({
                     clearFieldError("title");
                   }}
                   maxLength={70}
-                  placeholder="e.g. Show weekly time in zone 2"
+                  placeholder={
+                    isBug
+                      ? "e.g. Calendar drops workouts after watch sync"
+                      : "e.g. Show weekly time in zone 2"
+                  }
                   autoComplete="off"
                   aria-invalid={Boolean(errors.title)}
                   aria-describedby={
@@ -277,7 +284,7 @@ export function RequestComposer({
                   }
                 />
                 <p id="composer-title-hint" className="field__hint">
-                  Say what the feature does in a few words.
+                  Say what you want to see or what went wrong, in a few words.
                 </p>
                 {errors.title && (
                   <p id="composer-title-error" className="field__error">
@@ -369,7 +376,8 @@ export function RequestComposer({
               <div className="field">
                 <div className="field__top">
                   <label className="field__label" htmlFor="composer-description">
-                    What should it do? <span className="req" aria-hidden="true">*</span>
+                    {isBug ? "What goes wrong?" : "What should it do?"}{" "}
+                    <span className="req" aria-hidden="true">*</span>
                   </label>
                   <span className="field__count" aria-hidden="true">
                     {description.length}/400
@@ -385,7 +393,11 @@ export function RequestComposer({
                   }}
                   maxLength={400}
                   rows={4}
-                  placeholder="Describe how it would work and where it lives in zone2."
+                  placeholder={
+                    isBug
+                      ? "Describe what happened, where it happened, and what you expected instead."
+                      : "Describe how it would work and where it lives in zone2."
+                  }
                   aria-invalid={Boolean(errors.description)}
                   aria-describedby={
                     errors.description ? "composer-description-error" : undefined
@@ -406,7 +418,8 @@ export function RequestComposer({
               <div className="field">
                 <div className="field__top">
                   <label className="field__label" htmlFor="composer-use-case">
-                    What problem would it solve? <span className="req" aria-hidden="true">*</span>
+                    {isBug ? "How does it affect you?" : "What problem would it solve?"}{" "}
+                    <span className="req" aria-hidden="true">*</span>
                   </label>
                   <span className="field__count" aria-hidden="true">
                     {useCase.length}/300
@@ -422,7 +435,11 @@ export function RequestComposer({
                   }}
                   maxLength={300}
                   rows={3}
-                  placeholder="e.g. I plan my week on Sunday and want to see my easy-volume target at a glance."
+                  placeholder={
+                    isBug
+                      ? "e.g. I lose my planned workouts every time I reconnect my watch."
+                      : "e.g. I plan my week on Sunday and want to see my easy-volume target at a glance."
+                  }
                   aria-invalid={Boolean(errors.useCase)}
                   aria-describedby={
                     errors.useCase ? "composer-use-case-error" : undefined
@@ -444,7 +461,7 @@ export function RequestComposer({
                 <div className="field">
                   <div className="field__top">
                     <label className="field__label" htmlFor="composer-author">
-                      Your name <span className="field__optional">optional</span>
+                      Your name <span className="field__optional">(optional)</span>
                     </label>
                     <span className="field__count" aria-hidden="true">
                       {authorName.length}/32
@@ -482,7 +499,7 @@ export function RequestComposer({
                 <div className="field">
                   <div className="field__top">
                     <label className="field__label" htmlFor="composer-email">
-                      Email <span className="field__optional">optional</span>
+                      Email <span className="field__optional">(optional)</span>
                     </label>
                     <span className="field__count" aria-hidden="true">
                       {contactEmail.length}/254
@@ -539,8 +556,8 @@ export function RequestComposer({
                   <CheckIcon size={14} strokeWidth={2.8} />
                 </span>
                 <span className="confirm__text">
-                  This is a new request. I searched the board and did not find
-                  the same idea. <span className="req" aria-hidden="true">*</span>
+                  I checked the board and did not find the same request or bug.{" "}
+                  <span className="req" aria-hidden="true">*</span>
                 </span>
               </label>
               {errors.confirmed && (
