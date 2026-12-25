@@ -76,18 +76,16 @@
 .sheet__kicker {
   margin-bottom: 4px;
   color: var(--secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .sheet__title {
   color: var(--on-surface);
   font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1.2;
 }
 
@@ -181,7 +179,7 @@
 
 .form-alert strong {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .form-alert span {
@@ -200,11 +198,9 @@
   align-items: center;
   gap: 10px;
   color: var(--faint);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .form-section__title::after {
@@ -250,16 +246,10 @@
 }
 
 .field__optional {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 1px 7px 2px;
-  border-radius: 999px;
-  background: var(--chip);
+  margin-left: 2px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-  vertical-align: 1px;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .field__hint {
@@ -277,7 +267,7 @@
 
 .req {
   color: var(--error);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .input {
@@ -424,11 +414,9 @@
   align-items: center;
   gap: 6px;
   color: var(--secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .similar__copy {
@@ -582,8 +570,8 @@
   margin-bottom: 16px;
   color: var(--on-surface);
   font-size: clamp(1.35rem, 1.15rem + 1vw, 1.8rem);
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1.15;
   text-wrap: balance;
 }
@@ -618,11 +606,9 @@
 .detail__section h3 {
   margin-bottom: 6px;
   color: var(--faint);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 .detail__section p {
