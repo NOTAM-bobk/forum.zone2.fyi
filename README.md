@@ -6,7 +6,7 @@ Feature and bug report board for [zone2.fyi](https://zone2.fyi): post an idea or
 
 ## What it does
 
-- **Search and filters** — search bar in the header, category chips, Top voted / Newest sorting, and a recent-requests sidebar on the right on desktop.
+- **Search and filters** — search bar in the header, category chips, and Top voted / Newest sorting.
 - **Requests and bug reports** — title, category (including **Bug reports**), description, what problem it solves, optional display name and contact email, plus a required checkbox confirming the request is new and not a duplicate. The form shows similar existing requests while you type and the server rejects duplicate titles.
 - **Voting** — one vote per browser per request, toggleable. The most voted requests sort to the top, and all requests are sorted that way by default.
 - **Shareable links** — filters and open requests are kept in the URL (`?q=`, `?category=`, `?sort=`, `?request=`), and the detail dialog has a copy-link button.
