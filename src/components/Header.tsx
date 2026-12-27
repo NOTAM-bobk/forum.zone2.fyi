@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { ExternalLinkIcon, PlusIcon, SearchIcon, XIcon } from "./Icons";
+import { PlusIcon, SearchIcon, XIcon } from "./Icons";
 
 interface HeaderProps {
   query: string;
@@ -27,10 +27,6 @@ export function Header({
             draggable={false}
           />
           <span className="brand__name">zone2.fyi</span>
-          <span className="brand__slash" aria-hidden="true">
-            /
-          </span>
-          <span className="brand__tag">feature board</span>
         </a>
 
         <form
@@ -73,16 +69,6 @@ export function Header({
         </form>
 
         <div className="topbar__actions">
-          <a
-            className="header-link"
-            href="https://zone2.fyi"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="zone2.fyi"
-          >
-            <span className="header-link__label">zone2.fyi</span>
-            <ExternalLinkIcon size={13} strokeWidth={1.9} />
-          </a>
           <button
             type="button"
             className="btn btn--primary btn--sm btn--header"

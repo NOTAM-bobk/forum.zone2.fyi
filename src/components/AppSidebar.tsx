@@ -31,8 +31,6 @@ export function AppSidebar({
           />
           <span className="brand__name">zone2.fyi</span>
         </a>
-        <span className="app-rail__badge">Feature board</span>
-
         <nav className="rail-nav" aria-label="Sort requests">
           <button
             type="button"
