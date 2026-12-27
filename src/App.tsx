@@ -12,7 +12,6 @@ import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { RequestComposer } from "./components/RequestComposer";
 import { RequestDetail } from "./components/RequestDetail";
-import { Sidebar } from "./components/Sidebar";
 import { Toast, type ToastMessage } from "./components/Toast";
 import {
   createRequest,
@@ -267,19 +266,6 @@ export default function App() {
     });
   }, [searchMatched, category, sort]);
 
-  const recentRequests = useMemo(
-    () =>
-      [...allRequests]
-        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-        .slice(0, 5),
-    [allRequests],
-  );
-
-  const totalVotes = useMemo(
-    () => allRequests.reduce((sum, request) => sum + request.voteCount, 0),
-    [allRequests],
-  );
-
   const selectedRequest = selectedId
     ? allRequests.find((request) => request.id === selectedId) ?? null
     : null;
@@ -431,18 +417,6 @@ export default function App() {
     [voteRequest, showToast],
   );
 
-  const handleSeeTop = useCallback(() => {
-    setQuery("");
-    setCategory("all");
-    setSort("top");
-    window.requestAnimationFrame(() => {
-      document.getElementById("board")?.scrollIntoView({
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-        block: "start",
-      });
-    });
-  }, []);
-
   const handleClearFilters = useCallback(() => {
     setQuery("");
     setCategory("all");
@@ -481,12 +455,7 @@ export default function App() {
         <main className="page">
           <div className="layout">
             <div className="layout__main">
-              <Hero
-                requestCount={allRequests.length}
-                voteCount={totalVotes}
-                onShare={() => openComposer()}
-                onSeeTop={handleSeeTop}
-              />
+              <Hero onShare={() => openComposer()} />
               <Board
                 category={category}
                 sort={sort}
@@ -510,14 +479,6 @@ export default function App() {
                 onRetry={handleRetry}
               />
             </div>
-
-            <Sidebar
-              recentRequests={recentRequests}
-              loading={loading}
-              error={loadError}
-              onSelectRequest={setSelectedId}
-              onRetry={handleRetry}
-            />
           </div>
 
           <footer className="site-footer">

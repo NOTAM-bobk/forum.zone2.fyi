@@ -1,67 +1,46 @@
-import { ArrowDownIcon, PlusIcon } from "./Icons";
+import { CheckIcon, ShareIcon } from "./Icons";
 
 interface HeroProps {
-  requestCount: number;
-  voteCount: number;
   onShare: () => void;
-  onSeeTop: () => void;
 }
 
-export function Hero({
-  requestCount,
-  voteCount,
-  onShare,
-  onSeeTop,
-}: HeroProps) {
-  const hasRequests = requestCount > 0;
+const RULES = [
+  "Share one unique request",
+  "Vote for the features you want",
+  "Most voted request rises",
+];
 
+export function Hero({ onShare }: HeroProps) {
   return (
     <section className="hero" aria-labelledby="hero-heading">
       <div className="hero__content">
-        <p className="hero__kicker">Feature board</p>
         <h1 id="hero-heading" className="hero__title">
-          What should zone2 build or fix next?
+          Feature requests for zone2
         </h1>
-        <p className="hero__copy">
-          Share a feature idea or report a bug. Vote for the fixes and ideas
-          you want most, and watch the highest-voted requests rise to the top
-          of the board.
-        </p>
         <div className="hero__actions">
+          <a className="btn btn--primary btn--lg" href="https://zone2.fyi/login">
+            Sign in / Sign up
+          </a>
           <button
             type="button"
-            className="btn btn--primary btn--lg"
+            className="btn btn--ghost btn--lg"
             onClick={onShare}
           >
-            <PlusIcon size={18} strokeWidth={2.1} />
-            Share a request
+            <ShareIcon size={17} strokeWidth={1.9} />
+            Share
           </button>
-          {hasRequests && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--lg"
-              onClick={onSeeTop}
-            >
-              See top voted
-              <ArrowDownIcon size={16} strokeWidth={1.9} />
-            </button>
-          )}
         </div>
-        {!hasRequests && (
-          <p className="hero__meta">No requests yet. Yours could be the first.</p>
-        )}
+        <ul className="hero__rules" aria-label="How the board works">
+          {RULES.map((rule) => (
+            <li key={rule} className="hero__rule">
+              <span className="hero__check" aria-hidden="true">
+                <CheckIcon size={13} strokeWidth={2.8} />
+              </span>
+              {rule}
+            </li>
+          ))}
+        </ul>
       </div>
-
-      <dl className="hero__stats">
-        <div className="hero-stat">
-          <dt>Requests</dt>
-          <dd>{requestCount}</dd>
-        </div>
-        <div className="hero-stat">
-          <dt>Votes cast</dt>
-          <dd>{voteCount}</dd>
-        </div>
-      </dl>
     </section>
   );
 }
