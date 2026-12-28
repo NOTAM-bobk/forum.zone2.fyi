@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../lib/api";
-import { getCategory } from "../lib/categories";
+import { categoryTone, getCategory } from "../lib/categories";
 import { copyToClipboard } from "../lib/clipboard";
 import { formatFullDate, timeAgo } from "../lib/format";
-import type { FeatureRequest } from "../lib/types";
+import type { CategoryMeta, FeatureRequest } from "../lib/types";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -15,6 +15,7 @@ import { VoteButton } from "./VoteButton";
 
 interface RequestDetailProps {
   request: FeatureRequest;
+  categories: CategoryMeta[];
   pending: boolean;
   onVote: (id: string) => Promise<void>;
   onClose: () => void;
@@ -22,6 +23,7 @@ interface RequestDetailProps {
 
 export function RequestDetail({
   request,
+  categories,
   pending,
   onVote,
   onClose,
@@ -29,7 +31,7 @@ export function RequestDetail({
   const [voteError, setVoteError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimer = useRef<number | null>(null);
-  const category = getCategory(request.category);
+  const category = getCategory(request.category, categories);
   const isBug = request.category === "bug-report";
   const postedBy =
     request.authorName === "Anonymous athlete"
@@ -70,7 +72,7 @@ export function RequestDetail({
     <Modal open onClose={onClose} labelledBy="request-detail-title" variant="center">
       <div className="detail">
         <div className="detail__top">
-          <span className={`category-chip category-chip--${category.key}`}>
+          <span className={`category-chip category-chip--${categoryTone(category.key)}`}>
             {category.label}
           </span>
           <button

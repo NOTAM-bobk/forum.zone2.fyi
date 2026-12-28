@@ -1,7 +1,8 @@
-import { CATEGORIES, getCategory } from "../lib/categories";
+import { getCategory } from "../lib/categories";
 import { pluralize } from "../lib/format";
 import type {
   CategoryFilter,
+  CategoryMeta,
   FeatureRequest,
   SortMode,
 } from "../lib/types";
@@ -15,6 +16,7 @@ import { RequestCard } from "./RequestCard";
 
 interface BoardProps {
   category: CategoryFilter;
+  categories: CategoryMeta[];
   sort: SortMode;
   query: string;
   totalCount: number;
@@ -75,6 +77,7 @@ function BoardSkeleton() {
 
 export function Board({
   category,
+  categories,
   sort,
   query,
   totalCount,
@@ -137,9 +140,9 @@ export function Board({
   const boardTitle = trimmedQuery
     ? category === "all"
       ? "Search results"
-      : getCategory(category).label
+      : getCategory(category, categories).label
     : category !== "all"
-      ? getCategory(category).label
+      ? getCategory(category, categories).label
       : sort === "top"
         ? "Most wanted"
         : "Newest requests";
@@ -183,9 +186,9 @@ export function Board({
             onClick={() => onCategoryChange("all")}
           >
             All requests
-            <span className="filter-chip__count">{categoryCounts.all}</span>
+            <span className="filter-chip__count">{categoryCounts.all ?? 0}</span>
           </button>
-          {CATEGORIES.map((item) => (
+          {categories.map((item) => (
             <button
               type="button"
               key={item.key}
@@ -197,7 +200,7 @@ export function Board({
             >
               {item.label}
               <span className="filter-chip__count">
-                {categoryCounts[item.key]}
+                {categoryCounts[item.key] ?? 0}
               </span>
             </button>
           ))}
@@ -244,7 +247,7 @@ export function Board({
           <h3 id="empty-heading">
             {trimmedQuery
               ? `No requests match “${trimmedQuery}”.`
-              : `Nothing in ${getCategory(category).label} yet.`}
+              : `Nothing in ${getCategory(category, categories).label} yet.`}
           </h3>
           <p>
             {trimmedQuery
@@ -272,6 +275,7 @@ export function Board({
           {featuredRequest && (
             <RequestCard
               request={featuredRequest}
+              categories={categories}
               rank={1}
               featured
               pending={pendingVotes.has(featuredRequest.id)}
@@ -284,6 +288,7 @@ export function Board({
             <RequestCard
               key={request.id}
               request={request}
+              categories={categories}
               rank={sort === "top" ? firstRank + index : undefined}
               pending={pendingVotes.has(request.id)}
               highlighted={highlightedId === request.id}
