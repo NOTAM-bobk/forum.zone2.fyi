@@ -13,7 +13,9 @@ import { Hero } from "./components/Hero";
 import { RequestComposer } from "./components/RequestComposer";
 import { RequestDetail } from "./components/RequestDetail";
 import { Toast, type ToastMessage } from "./components/Toast";
+import { ArrowUpIcon, ExternalLinkIcon } from "./components/Icons";
 import {
+  addComment,
   createRequest,
   errorMessage,
   fetchBoard,
@@ -29,7 +31,9 @@ import type {
   CategoryKey,
   CategoryMeta,
   FeatureRequest,
+  NewCommentInput,
   NewRequestInput,
+  RequestComment,
   SortMode,
   Viewer,
 } from "./lib/types";
@@ -444,12 +448,49 @@ export default function App() {
     setSort(next);
   }, []);
 
+  const handleAddComment = useCallback(
+    async (
+      requestId: string,
+      input: NewCommentInput,
+    ): Promise<RequestComment> => {
+      const comment = await addComment(requestId, input);
+      setRequests((previous) =>
+        previous
+          ? previous.map((request) =>
+              request.id === requestId
+                ? {
+                    ...request,
+                    comments: [...(request.comments ?? []), comment],
+                  }
+                : request,
+            )
+          : previous,
+      );
+      showToast("success", "Comment posted.");
+      return comment;
+    },
+    [showToast],
+  );
+
+  const handleScrollToTop = useCallback(() => {
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  }, []);
+
   const handleRetry = useCallback(() => {
     void loadBoard("retry");
   }, [loadBoard]);
 
   return (
     <div className="app-shell">
+      <div className="ambient" aria-hidden="true">
+        <span className="ambient__blob ambient__blob--teal" />
+        <span className="ambient__blob ambient__blob--lime" />
+        <span className="ambient__blob ambient__blob--warm" />
+      </div>
+
       <a className="skip-link" href="#board">
         Skip to requests
       </a>
@@ -506,28 +547,37 @@ export default function App() {
               <img
                 className="brand__mark brand__mark--small"
                 src="/brand-mark.webp"
-                width={26}
-                height={26}
+                width={30}
+                height={30}
                 alt=""
                 draggable={false}
               />
               <span className="site-footer__text">
                 <strong>zone2 feature board</strong>
-                <span>Built for the zone2 community.</span>
+                <span>Ideas and bug reports for zone2.fyi.</span>
               </span>
             </div>
-            <p className="site-footer__note">
-              Share a feature or bug. Vote for what matters. Top requests rise.
-            </p>
             <nav className="site-footer__links" aria-label="Footer links">
-              <a href="https://zone2.fyi">zone2.fyi</a>
+              <a href="https://zone2.fyi">
+                zone2.fyi
+                <ExternalLinkIcon size={13} strokeWidth={1.9} />
+              </a>
               <a
                 href="https://github.com/NOTAM-bobk/forum.zone2.fyi"
                 target="_blank"
                 rel="noreferrer"
               >
                 GitHub
+                <ExternalLinkIcon size={13} strokeWidth={1.9} />
               </a>
+              <button
+                type="button"
+                className="site-footer__top"
+                onClick={handleScrollToTop}
+              >
+                Back to top
+                <ArrowUpIcon size={13} strokeWidth={2.2} />
+              </button>
             </nav>
           </footer>
         </main>
@@ -550,8 +600,10 @@ export default function App() {
         <RequestDetail
           request={selectedRequest}
           categories={categories}
+          viewer={viewer}
           pending={pendingVotes.has(selectedRequest.id)}
           onVote={voteRequest}
+          onAddComment={(input) => handleAddComment(selectedRequest.id, input)}
           onClose={() => setSelectedId(null)}
         />
       )}
