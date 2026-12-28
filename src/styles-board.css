@@ -40,6 +40,11 @@
   --cat: var(--cat-progress);
 }
 
+.category-dot--new-feature,
+.category-chip--new-feature {
+  --cat: var(--cat-new-feature);
+}
+
 .category-dot--bug-report,
 .category-chip--bug-report {
   --cat: var(--cat-bug-report);
@@ -47,6 +52,52 @@
 
 .category-dot--other,
 .category-chip--other {
+  --cat: var(--cat-other);
+}
+
+/* Custom categories reuse the built-in palette */
+.category-dot--tone-0,
+.category-chip--tone-0 {
+  --cat: var(--cat-training);
+}
+
+.category-dot--tone-1,
+.category-chip--tone-1 {
+  --cat: var(--cat-activities);
+}
+
+.category-dot--tone-2,
+.category-chip--tone-2 {
+  --cat: var(--cat-recovery);
+}
+
+.category-dot--tone-3,
+.category-chip--tone-3 {
+  --cat: var(--cat-ai-coach);
+}
+
+.category-dot--tone-4,
+.category-chip--tone-4 {
+  --cat: var(--cat-integrations);
+}
+
+.category-dot--tone-5,
+.category-chip--tone-5 {
+  --cat: var(--cat-messages);
+}
+
+.category-dot--tone-6,
+.category-chip--tone-6 {
+  --cat: var(--cat-progress);
+}
+
+.category-dot--tone-7,
+.category-chip--tone-7 {
+  --cat: var(--cat-bug-report);
+}
+
+.category-dot--tone-8,
+.category-chip--tone-8 {
   --cat: var(--cat-other);
 }
 
@@ -739,6 +790,10 @@
 
   .request-card--featured .request-card__body {
     width: 100%;
+  }
+
+  .request-card--featured .request-card__vote {
+    align-self: flex-end;
   }
 
   .vote-btn--md {

@@ -5,25 +5,29 @@ import {
   type FormEvent,
 } from "react";
 import { ApiError, errorMessage } from "../lib/api";
-import { CATEGORIES } from "../lib/categories";
+import { categoryTone } from "../lib/categories";
 import { findSimilarRequests } from "../lib/similar";
 import type {
-  CategoryKey,
+  CategoryMeta,
   FeatureRequest,
   NewRequestInput,
+  Viewer,
 } from "../lib/types";
 import {
   AlertIcon,
   ArrowUpIcon,
   CheckIcon,
   InfoIcon,
+  PlusIcon,
   XIcon,
 } from "./Icons";
 import { Modal } from "./Modal";
 
 interface RequestComposerProps {
   initialTitle?: string;
-  initialCategory?: CategoryKey | "";
+  initialCategory?: string;
+  categories: CategoryMeta[];
+  viewer: Viewer | null;
   requests: FeatureRequest[];
   onClose: () => void;
   onSubmit: (input: NewRequestInput) => Promise<FeatureRequest>;
@@ -31,10 +35,13 @@ interface RequestComposerProps {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NEW_CATEGORY = "__new__";
+const NEW_CATEGORY_LABEL = { min: 2, max: 30 };
 
 type FieldName =
   | "title"
   | "category"
+  | "newCategory"
   | "description"
   | "useCase"
   | "authorName"
@@ -44,6 +51,7 @@ type FieldName =
 const FIELD_ORDER: FieldName[] = [
   "title",
   "category",
+  "newCategory",
   "description",
   "useCase",
   "authorName",
@@ -54,6 +62,7 @@ const FIELD_ORDER: FieldName[] = [
 function focusField(field: string): void {
   const ids: Record<string, string> = {
     title: "composer-title",
+    newCategory: "composer-new-category",
     description: "composer-description",
     useCase: "composer-use-case",
     authorName: "composer-author",
@@ -70,13 +79,20 @@ function focusField(field: string): void {
 export function RequestComposer({
   initialTitle = "",
   initialCategory = "",
+  categories,
+  viewer,
   requests,
   onClose,
   onSubmit,
   onViewRequest,
 }: RequestComposerProps) {
   const [title, setTitle] = useState(initialTitle.slice(0, 70));
-  const [category, setCategory] = useState<CategoryKey | "">(initialCategory);
+  const [category, setCategory] = useState<string>(() =>
+    initialCategory && categories.some((item) => item.key === initialCategory)
+      ? initialCategory
+      : "",
+  );
+  const [newCategory, setNewCategory] = useState("");
   const [description, setDescription] = useState("");
   const [useCase, setUseCase] = useState("");
   const [authorName, setAuthorName] = useState("");
@@ -92,6 +108,7 @@ export function RequestComposer({
     [title, requests],
   );
   const isBug = category === "bug-report";
+  const isNewCategory = category === NEW_CATEGORY;
 
   function clearFieldError(field: FieldName) {
     setErrors((previous) => {
@@ -113,6 +130,7 @@ export function RequestComposer({
     const cleanUseCase = useCase.trim();
     const cleanAuthor = authorName.replace(/\s+/g, " ").trim();
     const cleanEmail = contactEmail.trim().toLowerCase();
+    const cleanCategory = newCategory.replace(/\s+/g, " ").trim();
 
     if (cleanTitle.length < 4) {
       next.title = "Give it a title with at least 4 characters.";
@@ -121,7 +139,15 @@ export function RequestComposer({
     }
 
     if (!category) {
-      next.category = "Pick the category that fits best.";
+      next.category = "Pick the category that fits best, or add a new one.";
+    } else if (cleanCategory.length > 0 && isNewCategory) {
+      if (cleanCategory.length < NEW_CATEGORY_LABEL.min) {
+        next.newCategory = `Use at least ${NEW_CATEGORY_LABEL.min} characters for the category name.`;
+      } else if (cleanCategory.length > NEW_CATEGORY_LABEL.max) {
+        next.newCategory = `Keep the category name to ${NEW_CATEGORY_LABEL.max} characters or fewer.`;
+      }
+    } else if (isNewCategory) {
+      next.newCategory = "Name the new category.";
     }
 
     if (cleanDescription.length < 20) {
@@ -139,15 +165,17 @@ export function RequestComposer({
       next.useCase = "Keep this to 300 characters or fewer.";
     }
 
-    if (cleanAuthor.length > 0 && (cleanAuthor.length < 2 || cleanAuthor.length > 32)) {
-      next.authorName = "Use 2 to 32 characters, or leave it blank.";
-    }
+    if (!viewer) {
+      if (cleanAuthor.length > 0 && (cleanAuthor.length < 2 || cleanAuthor.length > 32)) {
+        next.authorName = "Use 2 to 32 characters, or leave it blank.";
+      }
 
-    if (
-      cleanEmail.length > 0 &&
-      (cleanEmail.length > 254 || !EMAIL_PATTERN.test(cleanEmail))
-    ) {
-      next.contactEmail = "Enter a valid email address, or leave it blank.";
+      if (
+        cleanEmail.length > 0 &&
+        (cleanEmail.length > 254 || !EMAIL_PATTERN.test(cleanEmail))
+      ) {
+        next.contactEmail = "Enter a valid email address, or leave it blank.";
+      }
     }
 
     if (!confirmed) {
@@ -182,9 +210,12 @@ export function RequestComposer({
         title: title.replace(/\s+/g, " ").trim(),
         description: description.trim(),
         useCase: useCase.trim(),
-        category: category as CategoryKey,
-        authorName: authorName.replace(/\s+/g, " ").trim(),
-        contactEmail: contactEmail.trim().toLowerCase(),
+        category: isNewCategory ? "" : category,
+        newCategory: isNewCategory
+          ? newCategory.replace(/\s+/g, " ").trim()
+          : "",
+        authorName: viewer ? viewer.name : authorName.replace(/\s+/g, " ").trim(),
+        contactEmail: viewer ? "" : contactEmail.trim().toLowerCase(),
         isNewRequest: confirmed,
       });
     } catch (error) {
@@ -334,7 +365,7 @@ export function RequestComposer({
                   Category <span className="req" aria-hidden="true">*</span>
                 </legend>
                 <div className="cat-grid">
-                  {CATEGORIES.map((item) => (
+                  {categories.map((item) => (
                     <label className="cat-option" key={item.key}>
                       <input
                         className="sr-only"
@@ -345,6 +376,7 @@ export function RequestComposer({
                         onChange={() => {
                           setCategory(item.key);
                           clearFieldError("category");
+                          clearFieldError("newCategory");
                         }}
                         aria-invalid={Boolean(errors.category)}
                         aria-describedby={
@@ -353,7 +385,7 @@ export function RequestComposer({
                       />
                       <span className="cat-option__inner">
                         <span
-                          className={`category-dot category-dot--${item.key}`}
+                          className={`category-dot category-dot--${categoryTone(item.key)}`}
                           aria-hidden="true"
                         />
                         <span className="cat-option__label">{item.label}</span>
@@ -365,7 +397,71 @@ export function RequestComposer({
                       </span>
                     </label>
                   ))}
+                  <label className="cat-option cat-option--new">
+                    <input
+                      className="sr-only"
+                      type="radio"
+                      name="composer-category"
+                      value={NEW_CATEGORY}
+                      checked={isNewCategory}
+                      onChange={() => {
+                        setCategory(NEW_CATEGORY);
+                        clearFieldError("category");
+                      }}
+                    />
+                    <span className="cat-option__inner">
+                      <span className="cat-option__new-icon" aria-hidden="true">
+                        <PlusIcon size={12} strokeWidth={2.6} />
+                      </span>
+                      <span className="cat-option__label">New category</span>
+                      <span className="cat-option__check" aria-hidden="true">
+                        {isNewCategory && (
+                          <CheckIcon size={13} strokeWidth={2.8} />
+                        )}
+                      </span>
+                    </span>
+                  </label>
                 </div>
+                {isNewCategory && (
+                  <div className="field cat-new">
+                    <div className="field__top">
+                      <label className="field__label" htmlFor="composer-new-category">
+                        New category name <span className="req" aria-hidden="true">*</span>
+                      </label>
+                      <span className="field__count" aria-hidden="true">
+                        {newCategory.length}/{NEW_CATEGORY_LABEL.max}
+                      </span>
+                    </div>
+                    <input
+                      id="composer-new-category"
+                      className="input"
+                      type="text"
+                      value={newCategory}
+                      onChange={(event) => {
+                        setNewCategory(event.target.value);
+                        clearFieldError("newCategory");
+                        clearFieldError("category");
+                      }}
+                      maxLength={NEW_CATEGORY_LABEL.max}
+                      placeholder="e.g. Nutrition"
+                      autoComplete="off"
+                      aria-invalid={Boolean(errors.newCategory)}
+                      aria-describedby={
+                        errors.newCategory
+                          ? "composer-new-category-hint composer-new-category-error"
+                          : "composer-new-category-hint"
+                      }
+                    />
+                    <p id="composer-new-category-hint" className="field__hint">
+                      It is added to the board for everyone.
+                    </p>
+                    {errors.newCategory && (
+                      <p id="composer-new-category-error" className="field__error">
+                        {errors.newCategory}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {errors.category && (
                   <p id="composer-category-error" className="field__error">
                     {errors.category}
@@ -457,84 +553,96 @@ export function RequestComposer({
               <h3 id="form-about-heading" className="form-section__title">
                 About you
               </h3>
-              <div className="form-grid">
-                <div className="field">
-                  <div className="field__top">
-                    <label className="field__label" htmlFor="composer-author">
-                      Your name <span className="field__optional">(optional)</span>
-                    </label>
-                    <span className="field__count" aria-hidden="true">
-                      {authorName.length}/32
-                    </span>
+              {viewer ? (
+                <div className="composer-account">
+                  <span className="composer-account__icon" aria-hidden="true">
+                    <CheckIcon size={13} strokeWidth={2.8} />
+                  </span>
+                  <div className="composer-account__copy">
+                    <strong>Signed in as {viewer.name}</strong>
+                    <span>New requests are saved with your zone2 name.</span>
                   </div>
-                  <input
-                    id="composer-author"
-                    className="input"
-                    type="text"
-                    value={authorName}
-                    onChange={(event) => {
-                      setAuthorName(event.target.value);
-                      clearFieldError("authorName");
-                    }}
-                    maxLength={32}
-                    placeholder="e.g. Maya R."
-                    autoComplete="name"
-                    aria-invalid={Boolean(errors.authorName)}
-                    aria-describedby={
-                      errors.authorName
-                        ? "composer-author-hint composer-author-error"
-                        : "composer-author-hint"
-                    }
-                  />
-                  <p id="composer-author-hint" className="field__hint">
-                    Shown on the board. Leave blank to stay anonymous.
-                  </p>
-                  {errors.authorName && (
-                    <p id="composer-author-error" className="field__error">
-                      {errors.authorName}
-                    </p>
-                  )}
                 </div>
+              ) : (
+                <div className="form-grid">
+                  <div className="field">
+                    <div className="field__top">
+                      <label className="field__label" htmlFor="composer-author">
+                        Your name <span className="field__optional">(optional)</span>
+                      </label>
+                      <span className="field__count" aria-hidden="true">
+                        {authorName.length}/32
+                      </span>
+                    </div>
+                    <input
+                      id="composer-author"
+                      className="input"
+                      type="text"
+                      value={authorName}
+                      onChange={(event) => {
+                        setAuthorName(event.target.value);
+                        clearFieldError("authorName");
+                      }}
+                      maxLength={32}
+                      placeholder="e.g. Maya R."
+                      autoComplete="name"
+                      aria-invalid={Boolean(errors.authorName)}
+                      aria-describedby={
+                        errors.authorName
+                          ? "composer-author-hint composer-author-error"
+                          : "composer-author-hint"
+                      }
+                    />
+                    <p id="composer-author-hint" className="field__hint">
+                      Shown on the board. Leave blank to stay anonymous.
+                    </p>
+                    {errors.authorName && (
+                      <p id="composer-author-error" className="field__error">
+                        {errors.authorName}
+                      </p>
+                    )}
+                  </div>
 
-                <div className="field">
-                  <div className="field__top">
-                    <label className="field__label" htmlFor="composer-email">
-                      Email <span className="field__optional">(optional)</span>
-                    </label>
-                    <span className="field__count" aria-hidden="true">
-                      {contactEmail.length}/254
-                    </span>
-                  </div>
-                  <input
-                    id="composer-email"
-                    className="input"
-                    type="email"
-                    value={contactEmail}
-                    onChange={(event) => {
-                      setContactEmail(event.target.value);
-                      clearFieldError("contactEmail");
-                    }}
-                    maxLength={254}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    inputMode="email"
-                    aria-invalid={Boolean(errors.contactEmail)}
-                    aria-describedby={
-                      errors.contactEmail
-                        ? "composer-email-hint composer-email-error"
-                        : "composer-email-hint"
-                    }
-                  />
-                  <p id="composer-email-hint" className="field__hint">
-                    Never shown publicly. Only used to ask about this request.
-                  </p>
-                  {errors.contactEmail && (
-                    <p id="composer-email-error" className="field__error">
-                      {errors.contactEmail}
+                  <div className="field">
+                    <div className="field__top">
+                      <label className="field__label" htmlFor="composer-email">
+                        Email <span className="field__optional">(optional)</span>
+                      </label>
+                      <span className="field__count" aria-hidden="true">
+                        {contactEmail.length}/254
+                      </span>
+                    </div>
+                    <input
+                      id="composer-email"
+                      className="input"
+                      type="email"
+                      value={contactEmail}
+                      onChange={(event) => {
+                        setContactEmail(event.target.value);
+                        clearFieldError("contactEmail");
+                      }}
+                      maxLength={254}
+                      placeholder="you@example.com"
+                      autoComplete="email"
+                      inputMode="email"
+                      aria-invalid={Boolean(errors.contactEmail)}
+                      aria-describedby={
+                        errors.contactEmail
+                          ? "composer-email-hint composer-email-error"
+                          : "composer-email-hint"
+                      }
+                    />
+                    <p id="composer-email-hint" className="field__hint">
+                      Never shown publicly. Only used to ask about this request.
                     </p>
-                  )}
+                    {errors.contactEmail && (
+                      <p id="composer-email-error" className="field__error">
+                        {errors.contactEmail}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             <div className="confirm-wrap">
@@ -570,7 +678,9 @@ export function RequestComposer({
 
           <div className="sheet__foot">
             <p className="sheet__foot-note">
-              Posts are public. Your email stays private.
+              {viewer
+                ? `Posting as ${viewer.name} with your zone2 account.`
+                : "Posts are public. Your email stays private."}
             </p>
             <div className="sheet__foot-actions">
               <button

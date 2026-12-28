@@ -20,16 +20,18 @@ import {
   toggleVote,
 } from "./lib/api";
 import {
-  CATEGORIES,
+  DEFAULT_CATEGORIES,
   getCategory,
-  isCategoryKey,
+  isKnownCategory,
 } from "./lib/categories";
 import type {
   CategoryFilter,
   CategoryKey,
+  CategoryMeta,
   FeatureRequest,
   NewRequestInput,
   SortMode,
+  Viewer,
 } from "./lib/types";
 
 interface InitialState {
@@ -45,17 +47,14 @@ function readInitialState(): InitialState {
   const requestParam = params.get("request");
   return {
     query: params.get("q") ?? "",
-    category: isCategoryKey(categoryParam) ? categoryParam : "all",
+    category:
+      categoryParam && categoryParam.length > 0 && categoryParam.length <= 40
+        ? categoryParam
+        : "all",
     sort: params.get("sort") === "newest" ? "newest" : "top",
     requestId:
       requestParam && requestParam.length <= 64 ? requestParam : null,
   };
-}
-
-function emptyCategoryCounts(): Record<CategoryFilter, number> {
-  const counts = { all: 0 } as Record<CategoryFilter, number>;
-  for (const category of CATEGORIES) counts[category.key] = 0;
-  return counts;
 }
 
 function prefersReducedMotion(): boolean {
@@ -73,6 +72,8 @@ export default function App() {
   const initialState = initialStateRef.current;
 
   const [requests, setRequests] = useState<FeatureRequest[] | null>(null);
+  const [categories, setCategories] = useState<CategoryMeta[]>(DEFAULT_CATEGORIES);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState(initialState.query);
@@ -121,9 +122,11 @@ export default function App() {
       }
 
       try {
-        const list = await fetchBoard();
+        const board = await fetchBoard();
         lastRefreshRef.current = Date.now();
-        setRequests(list);
+        setRequests(board.requests);
+        setCategories(board.categories);
+        setViewer(board.viewer);
         setLoadError(null);
       } catch (error) {
         if (mode === "silent" && requestsRef.current) return;
@@ -159,6 +162,13 @@ export default function App() {
       setSelectedId(null);
     }
   }, [loading, requests, selectedId]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (category !== "all" && !isKnownCategory(category, categories)) {
+      setCategory("all");
+    }
+  }, [loading, category, categories]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -235,19 +245,19 @@ export default function App() {
     const terms = normalizedQuery.split(/\s+/).filter(Boolean);
     return allRequests.filter((request) => {
       const haystack =
-        `${request.title} ${request.description} ${request.useCase} ${request.authorName} ${getCategory(request.category).label}`.toLowerCase();
+        `${request.title} ${request.description} ${request.useCase} ${request.authorName} ${getCategory(request.category, categories).label}`.toLowerCase();
       return terms.every((term) => haystack.includes(term));
     });
-  }, [allRequests, normalizedQuery]);
+  }, [allRequests, normalizedQuery, categories]);
 
   const categoryCounts = useMemo(() => {
-    const counts = emptyCategoryCounts();
-    counts.all = searchMatched.length;
+    const counts: Record<string, number> = { all: searchMatched.length };
+    for (const item of categories) counts[item.key] = 0;
     for (const request of searchMatched) {
-      counts[request.category] += 1;
+      counts[request.category] = (counts[request.category] ?? 0) + 1;
     }
     return counts;
-  }, [searchMatched]);
+  }, [searchMatched, categories]);
 
   const visibleRequests = useMemo(() => {
     const base =
@@ -304,6 +314,14 @@ export default function App() {
         created,
         ...(previous ?? []).filter((request) => request.id !== created.id),
       ]);
+      const createdLabel = created.categoryLabel;
+      if (createdLabel) {
+        setCategories((previous) =>
+          previous.some((item) => item.key === created.category)
+            ? previous
+            : [...previous, { key: created.category, label: createdLabel }],
+        );
+      }
       setQuery("");
       setCategory("all");
       setSort("newest");
@@ -438,6 +456,7 @@ export default function App() {
 
       <AppSidebar
         category={category}
+        categories={categories}
         sort={sort}
         categoryCounts={categoryCounts}
         onSelectCategory={setCategory}
@@ -455,9 +474,10 @@ export default function App() {
         <main className="page">
           <div className="layout">
             <div className="layout__main">
-              <Hero onShare={() => openComposer()} />
+              <Hero viewer={viewer} onShare={() => openComposer()} />
               <Board
                 category={category}
+                categories={categories}
                 sort={sort}
                 query={deferredQuery}
                 totalCount={allRequests.length}
@@ -517,6 +537,8 @@ export default function App() {
         <RequestComposer
           initialTitle={composerSeed?.title ?? ""}
           initialCategory={composerSeed?.category ?? ""}
+          categories={categories}
+          viewer={viewer}
           requests={allRequests}
           onClose={closeComposer}
           onSubmit={handleCreate}
@@ -527,6 +549,7 @@ export default function App() {
       {selectedRequest && (
         <RequestDetail
           request={selectedRequest}
+          categories={categories}
           pending={pendingVotes.has(selectedRequest.id)}
           onVote={voteRequest}
           onClose={() => setSelectedId(null)}

@@ -396,6 +396,85 @@
   color: var(--on-primary);
 }
 
+/* New category option and inline name field */
+
+.cat-option--new .cat-option__inner {
+  border-style: dashed;
+}
+
+.cat-option--new input:checked + .cat-option__inner {
+  border-style: solid;
+}
+
+.cat-option__new-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cat-option input:checked + .cat-option__inner .cat-option__new-icon {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.cat-new {
+  margin-top: 10px;
+  padding: 12px 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
+/* Signed-in account note in the composer */
+
+.composer-account {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
+.composer-account__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--data-soft);
+  color: var(--secondary);
+}
+
+.composer-account__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.composer-account__copy strong {
+  overflow-wrap: anywhere;
+  color: var(--on-surface);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.composer-account__copy span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 /* Similar requests callout */
 
 .similar {
@@ -710,6 +789,11 @@
   .cat-option__check svg {
     width: 11px;
     height: 11px;
+  }
+
+  .cat-option__new-icon {
+    width: 16px;
+    height: 16px;
   }
 
   .detail {

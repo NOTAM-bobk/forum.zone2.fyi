@@ -6,11 +6,13 @@ Feature and bug report board for [zone2.fyi](https://zone2.fyi): post an idea or
 
 ## What it does
 
-- **Search and filters** — search bar in the header, category chips, and Top voted / Newest sorting.
-- **Requests and bug reports** — title, category (including **Bug reports**), description, what problem it solves, optional display name and contact email, plus a required checkbox confirming the request is new and not a duplicate. The form shows similar existing requests while you type and the server rejects duplicate titles.
-- **Voting** — one vote per browser per request, toggleable. The most voted requests sort to the top, and all requests are sorted that way by default.
+- **Search and filters** — search bar in the header, category chips, a collapsible **Categories** section in the side rail (open/close state is saved in the browser), and Top voted / Newest sorting.
+- **Dynamic categories** — categories live in the `forum_categories` table, including the built-in **New feature** category. Built-in categories are seeded by `supabase/schema.sql`; anyone can add a new category while posting a request.
+- **Requests and bug reports** — title, category (pick an existing one or add a new one), description, what problem it solves, plus a required checkbox confirming the request is new and not a duplicate. Signed-out users can add an optional display name and contact email. The form shows similar existing requests while you type and the server rejects duplicate titles.
+- **Shared zone2.fyi sign-in** — when the browser has zone2.fyi login cookies (`zone2.*`), the Worker checks them against `https://zone2.fyi/api/auth/get-session`. The board then shows **Signed in as <name>**, and new requests are saved with that zone2 name and account id. Without cookies, the board is anonymous.
+- **Voting** — one vote per browser per request, toggleable. The vote button sits on the right side of each request card. The most voted requests sort to the top, and all requests are sorted that way by default.
 - **Shareable links** — filters and open requests are kept in the URL (`?q=`, `?category=`, `?sort=`, `?request=`), and the detail dialog has a copy-link button.
-- **Anonymous identity** — an HttpOnly cookie issued by the Worker. No account or sign-in is needed.
+- **Anonymous identity** — an HttpOnly `z2_voter` cookie issued by the Worker for votes. No account is needed to vote.
 - **Light moderation guardrails** — server-side validation at the edge and in Postgres, duplicate-title protection, and rate limits per client and per voter.
 
 ## Stack
@@ -70,18 +72,20 @@ Requirements: Node 20+ and npm.
 | Route | Description |
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
-| `GET /api/board` | All requests sorted by votes, plus `stats`. Sets the `z2_voter` cookie when missing. |
-| `POST /api/requests` | Creates a request. Validates every field, requires `isNewRequest: true`, auto-votes for the author, rate-limits per client and voter. |
+| `GET /api/board` | All requests sorted by votes, `categories` (`[{ key, label }]`), `stats`, and `viewer` (`{ name }` when signed in with zone2.fyi, else `null`). Sets the `z2_voter` cookie when missing. |
+| `POST /api/requests` | Creates a request. Validates every field, requires `isNewRequest: true`, accepts `newCategory` (2–30 characters) to create a category, uses the zone2 account name when signed in, auto-votes for the author, rate-limits per client, voter, and account. |
 | `POST /api/requests/:id/vote` | Toggles the current browser's vote and returns the new count. |
 
 Error responses use `{ "error": { "code", "message", "fields?" } }`.
 
 ## Data and security
 
-- `forum_requests` and `forum_votes` have RLS enabled and direct grants revoked from `anon` and `authenticated`. The browser only calls `forum_get_board`, `forum_create_request`, and `forum_toggle_vote`.
+- `forum_categories`, `forum_requests`, and `forum_votes` have RLS enabled and direct grants revoked from `anon` and `authenticated`. The browser only calls `forum_get_board`, `forum_create_request`, and `forum_toggle_vote`.
 - All three functions are `SECURITY DEFINER` with a fixed `search_path`, and they validate lengths, categories, email format, duplicate titles (normalized and uniquely indexed), and rate limits.
-- Contact emails and voter/client identifiers are stored for abuse handling but are never returned by the board RPC.
-- Public responses omit emails, voter ids, and client hashes. The anon key is safe to ship to the browser because it can only execute the three RPCs.
+- New category names become a URL-safe `key` (with a numeric suffix on collision) and are matched by label, so the same name reuses the same category.
+- The Worker forwards only `zone2.*` / `__Secure-zone2.*` / `__Host-zone2.*` cookies to `zone2.fyi`, never exposes emails, and ignores any name or account id sent by the browser when signed in.
+- Contact emails, voter/client identifiers, and zone2 account ids are stored for abuse handling but are never returned by the board RPC.
+- Public responses omit emails, voter ids, client hashes, and account ids. The anon key is safe to ship to the browser because it can only execute the three RPCs.
 
 ## Deploy on Cloudflare
 
@@ -97,7 +101,7 @@ Required Pages production environment variables (Settings → Environment variab
 | `SUPABASE_URL` | plain text | `https://<project-ref>.supabase.co` |
 | `SUPABASE_ANON_KEY` | secret | Supabase anon key |
 
-Local `wrangler dev` and the single-Worker alternative below read the same names from `.dev.vars` (plus an optional `PAGES_ORIGIN` override for the Pages fallback).
+Local `wrangler dev` and the single-Worker alternative below read the same names from `.dev.vars` (plus optional `PAGES_ORIGIN` and `ZONE2_ORIGIN` overrides; `ZONE2_ORIGIN` defaults to `https://zone2.fyi`). No extra Cloudflare variables are needed for the shared zone2.fyi login check.
 
 ### Single-Worker alternative
 
