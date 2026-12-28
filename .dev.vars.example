@@ -5,3 +5,6 @@ SUPABASE_ANON_KEY=your-anon-key
 
 # Optional: Pages origin used when the Worker runs without a static-assets binding.
 # PAGES_ORIGIN=https://forum-zone2-fyi.pages.dev
+
+# Optional: zone2.fyi origin used to check the shared sign-in cookies.
+# ZONE2_ORIGIN=https://zone2.fyi

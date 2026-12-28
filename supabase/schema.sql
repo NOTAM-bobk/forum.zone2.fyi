@@ -5,11 +5,39 @@
 -- CREATE OR REPLACE, and existing data is left untouched.
 --
 -- Security model:
---   * RLS is enabled on both tables and direct table access is revoked from
---     anon and authenticated.
+--   * RLS is enabled on all three tables and direct table access is revoked
+--     from anon and authenticated.
 --   * The browser talks to the database only through the three SECURITY DEFINER
 --     functions below, which validate every field, block duplicate titles,
 --     enforce rate limits, and never return voter ids, client hashes, or emails.
+
+create table if not exists public.forum_categories (
+  key text primary key,
+  label text not null,
+  sort_order integer not null default 1000,
+  created_by uuid,
+  created_at timestamptz not null default now(),
+  constraint forum_categories_key_check check (
+    char_length(key) between 2 and 40 and key ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
+  ),
+  constraint forum_categories_label_check check (char_length(label) between 2 and 30)
+);
+
+create unique index if not exists forum_categories_label_norm_idx
+  on public.forum_categories (lower(label));
+
+insert into public.forum_categories (key, label, sort_order) values
+  ('training', 'Training & planning', 1),
+  ('activities', 'Activities', 2),
+  ('recovery', 'Recovery & wellness', 3),
+  ('ai-coach', 'AI Coach', 4),
+  ('integrations', 'Integrations', 5),
+  ('messages', 'Messages & crew', 6),
+  ('progress', 'Progress', 7),
+  ('new-feature', 'New feature', 8),
+  ('bug-report', 'Bug reports', 9),
+  ('other', 'Something else', 10)
+on conflict do nothing;
 
 create table if not exists public.forum_requests (
   id uuid primary key default gen_random_uuid(),
@@ -22,21 +50,17 @@ create table if not exists public.forum_requests (
   voter_id uuid not null,
   client_hash text,
   is_new_request boolean not null default true,
+  author_account_id text,
   created_at timestamptz not null default now(),
   constraint forum_requests_title_len check (char_length(title) >= 4 and char_length(title) <= 70),
   constraint forum_requests_description_len check (char_length(description) >= 20 and char_length(description) <= 400),
   constraint forum_requests_use_case_len check (char_length(use_case) >= 10 and char_length(use_case) <= 300),
-  constraint forum_requests_category_check check (
-    category in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other')
-  ),
   constraint forum_requests_new_check check (is_new_request is true)
 );
 
--- Keep existing databases in sync when the category list grows.
+-- Keep existing databases in sync: categories now live in forum_categories.
+alter table public.forum_requests add column if not exists author_account_id text;
 alter table public.forum_requests drop constraint if exists forum_requests_category_check;
-alter table public.forum_requests add constraint forum_requests_category_check check (
-  category in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other')
-);
 
 create table if not exists public.forum_votes (
   request_id uuid not null references public.forum_requests (id) on delete cascade,
@@ -54,12 +78,17 @@ create index if not exists forum_requests_voter_created_idx
 create index if not exists forum_requests_client_created_idx
   on public.forum_requests (client_hash, created_at desc)
   where client_hash is not null;
+create index if not exists forum_requests_account_idx
+  on public.forum_requests (author_account_id, created_at desc)
+  where author_account_id is not null;
 create index if not exists forum_votes_voter_idx
   on public.forum_votes (voter_id);
 
+alter table public.forum_categories enable row level security;
 alter table public.forum_requests enable row level security;
 alter table public.forum_votes enable row level security;
 
+revoke all on table public.forum_categories from anon, authenticated;
 revoke all on table public.forum_requests from anon, authenticated;
 revoke all on table public.forum_votes from anon, authenticated;
 
@@ -95,6 +124,13 @@ as $function$
         group by fr.id
       ) r
     ), '[]'::jsonb),
+    'categories', coalesce((
+      select jsonb_agg(
+        jsonb_build_object('key', c.key, 'label', c.label)
+        order by c.sort_order asc, lower(c.label) asc
+      )
+      from public.forum_categories c
+    ), '[]'::jsonb),
     'stats', jsonb_build_object(
       'requestCount', (select count(*)::int from public.forum_requests),
       'voteCount', (select count(*)::int from public.forum_votes)
@@ -111,7 +147,9 @@ create or replace function public.forum_create_request(
   p_contact_email text default null::text,
   p_voter_id uuid default null::uuid,
   p_client_hash text default null::text,
-  p_is_new_request boolean default false
+  p_is_new_request boolean default false,
+  p_author_account_id text default null::text,
+  p_new_category text default null::text
 )
 returns jsonb
 language plpgsql
@@ -123,7 +161,13 @@ declare
   v_description text := btrim(coalesce(p_description, ''));
   v_use_case text := btrim(coalesce(p_use_case, ''));
   v_category text := btrim(coalesce(p_category, ''));
+  v_new_category text := nullif(btrim(regexp_replace(coalesce(p_new_category, ''), '[[:space:]]+', ' ', 'g')), '');
+  v_category_key text;
+  v_category_label text;
+  v_slug text;
+  v_suffix int := 1;
   v_author_name text := nullif(btrim(regexp_replace(coalesce(p_author_name, ''), '[[:space:]]+', ' ', 'g')), '');
+  v_author_account_id text := nullif(btrim(coalesce(p_author_account_id, '')), '');
   v_contact_email text := nullif(lower(btrim(coalesce(p_contact_email, ''))), '');
   v_client_hash text := nullif(btrim(coalesce(p_client_hash, '')), '');
   v_norm text;
@@ -149,10 +193,49 @@ begin
   if char_length(v_use_case) < 10 or char_length(v_use_case) > 300 then
     raise exception 'invalid_use_case';
   end if;
-  if v_category not in ('training', 'activities', 'recovery', 'ai-coach', 'integrations', 'messages', 'progress', 'bug-report', 'other') then
-    raise exception 'invalid_category';
+
+  -- A new category label is created (or reused by label) before the request is saved.
+  if v_new_category is not null then
+    if char_length(v_new_category) < 2 or char_length(v_new_category) > 30 then
+      raise exception 'invalid_category';
+    end if;
+    select fc.key into v_category_key
+      from public.forum_categories fc
+      where lower(fc.label) = lower(v_new_category)
+      limit 1;
+    if v_category_key is null then
+      v_slug := btrim(left(regexp_replace(lower(v_new_category), '[^a-z0-9]+', '-', 'g'), 32), '-');
+      if char_length(v_slug) < 2 then
+        raise exception 'invalid_category';
+      end if;
+      while exists (select 1 from public.forum_categories fc where fc.key = v_slug) loop
+        v_suffix := v_suffix + 1;
+        v_slug := btrim(left(regexp_replace(lower(v_new_category), '[^a-z0-9]+', '-', 'g'), 26), '-') || '-' || v_suffix;
+      end loop;
+      insert into public.forum_categories (key, label, created_by)
+        values (v_slug, v_new_category, p_voter_id)
+        on conflict do nothing;
+      select fc.key into v_category_key
+        from public.forum_categories fc
+        where lower(fc.label) = lower(v_new_category)
+        limit 1;
+      if v_category_key is null then
+        raise exception 'invalid_category';
+      end if;
+    end if;
+  else
+    if not exists (select 1 from public.forum_categories fc where fc.key = v_category) then
+      raise exception 'invalid_category';
+    end if;
+    v_category_key := v_category;
   end if;
-  if v_author_name is not null and (char_length(v_author_name) < 2 or char_length(v_author_name) > 32) then
+
+  select fc.label into v_category_label from public.forum_categories fc where fc.key = v_category_key;
+
+  if v_author_name is not null and (char_length(v_author_name) < 2 or char_length(v_author_name) > 60) then
+    raise exception 'invalid_author';
+  end if;
+  if v_author_account_id is not null and char_length(v_author_account_id) > 64 then
     raise exception 'invalid_author';
   end if;
   if v_contact_email is not null and (char_length(v_contact_email) > 254 or v_contact_email !~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$') then
@@ -173,10 +256,13 @@ begin
   if (select count(*) from public.forum_requests fr where fr.voter_id = p_voter_id and fr.created_at > now() - interval '10 minutes') >= 5 then
     raise exception 'rate_limited';
   end if;
+  if v_author_account_id is not null and (select count(*) from public.forum_requests fr where fr.author_account_id = v_author_account_id and fr.created_at > now() - interval '10 minutes') >= 5 then
+    raise exception 'rate_limited';
+  end if;
   insert into public.forum_requests (
-    id, title, description, use_case, category, author_name, contact_email, voter_id, client_hash, is_new_request, created_at
+    id, title, description, use_case, category, author_name, contact_email, voter_id, client_hash, is_new_request, author_account_id, created_at
   ) values (
-    v_id, v_title, v_description, v_use_case, v_category, v_author_name, v_contact_email, p_voter_id, v_client_hash, true, v_now
+    v_id, v_title, v_description, v_use_case, v_category_key, v_author_name, v_contact_email, p_voter_id, v_client_hash, true, v_author_account_id, v_now
   );
   insert into public.forum_votes (request_id, voter_id, created_at) values (v_id, p_voter_id, v_now);
   return jsonb_build_object(
@@ -184,7 +270,8 @@ begin
     'title', v_title,
     'description', v_description,
     'useCase', v_use_case,
-    'category', v_category,
+    'category', v_category_key,
+    'categoryLabel', v_category_label,
     'authorName', coalesce(v_author_name, 'Anonymous athlete'),
     'createdAt', v_now,
     'voteCount', 1,
@@ -192,6 +279,9 @@ begin
   );
 end;
 $function$;
+
+-- Earlier schema used a fixed 9-argument signature; replace it.
+drop function if exists public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean);
 
 create or replace function public.forum_toggle_vote(p_request_id uuid, p_voter_id uuid)
 returns jsonb
@@ -222,9 +312,9 @@ end;
 $function$;
 
 revoke all on function public.forum_get_board(uuid) from public;
-revoke all on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean) from public;
+revoke all on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean, text, text) from public;
 revoke all on function public.forum_toggle_vote(uuid, uuid) from public;
 
 grant execute on function public.forum_get_board(uuid) to anon, authenticated;
-grant execute on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean) to anon, authenticated;
+grant execute on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean, text, text) to anon, authenticated;
 grant execute on function public.forum_toggle_vote(uuid, uuid) to anon, authenticated;

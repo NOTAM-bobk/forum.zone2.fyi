@@ -5,6 +5,7 @@ interface Fetcher {
 interface Env {
   ASSETS?: Fetcher;
   PAGES_ORIGIN?: string;
+  ZONE2_ORIGIN?: string;
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
 }
@@ -27,22 +28,17 @@ interface SupabaseFailure {
 const COOKIE_NAME = "z2_voter";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 const DEFAULT_PAGES_ORIGIN = "https://forum-zone2-fyi.pages.dev";
+const DEFAULT_ZONE2_ORIGIN = "https://zone2.fyi";
 const MAX_BODY_BYTES = 20_000;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const CATEGORIES = new Set([
-  "training",
-  "activities",
-  "recovery",
-  "ai-coach",
-  "integrations",
-  "messages",
-  "progress",
-  "bug-report",
-  "other",
-]);
+// Cookies set by zone2.fyi sign-in (Better Auth with the "zone2" prefix).
+const ZONE2_COOKIE_PATTERN = /^(?:__Secure-|__Host-)?zone2\./;
+const CATEGORY_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CATEGORY_KEY_LIMITS = { min: 2, max: 40 };
+const CATEGORY_LABEL_LIMITS = { min: 2, max: 30 };
+const VIEWER_NAME_MAX = 60;
 
 const LIMITS = {
   title: { min: 4, max: 70 },
@@ -107,6 +103,79 @@ function readVoterId(request: Request): string | null {
 function voterCookie(request: Request, voterId: string): string {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
   return `${COOKIE_NAME}=${voterId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}${secure}`;
+}
+
+interface Zone2Viewer {
+  id: string;
+  name: string;
+}
+
+function readZone2Cookies(request: Request): string | null {
+  const cookieHeader = request.headers.get("Cookie");
+  if (!cookieHeader) return null;
+
+  const parts: string[] = [];
+  for (const part of cookieHeader.split(";")) {
+    const trimmed = part.trim();
+    const separator = trimmed.indexOf("=");
+    if (separator <= 0) continue;
+    const name = trimmed.slice(0, separator).trim();
+    if (ZONE2_COOKIE_PATTERN.test(name)) parts.push(trimmed);
+  }
+
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+function parseZone2Viewer(payload: unknown): Zone2Viewer | null {
+  if (!payload || typeof payload !== "object") return null;
+  const user = (payload as { user?: unknown }).user;
+  if (!user || typeof user !== "object") return null;
+  const record = user as Record<string, unknown>;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!id || id.length > 64) return null;
+  const displayName = cleanLine(record.displayName);
+  const fullName = cleanLine(record.name);
+  const name = (displayName || fullName || "Zone2 member").slice(
+    0,
+    VIEWER_NAME_MAX,
+  );
+  return { id, name };
+}
+
+/**
+ * Resolve the signed-in zone2.fyi account from the shared zone2 login cookies.
+ * The cookies go to zone2.fyi's Better Auth session endpoint; the browser
+ * never sends its own name or account id.
+ */
+async function readZone2Viewer(
+  request: Request,
+  env: Env,
+): Promise<Zone2Viewer | null> {
+  const cookie = readZone2Cookies(request);
+  if (!cookie) return null;
+
+  const origin = (env.ZONE2_ORIGIN ?? DEFAULT_ZONE2_ORIGIN).replace(/\/+$/, "");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const response = await fetch(`${origin}/api/auth/get-session`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Cookie: cookie,
+        Origin: origin,
+        Referer: `${origin}/`,
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    return parseZone2Viewer(await response.json());
+  } catch (error) {
+    logError("zone2_session_check_failed", error);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function hashClient(request: Request): Promise<string | null> {
@@ -200,12 +269,16 @@ interface RequestInput {
   description: string;
   useCase: string;
   category: string;
+  newCategory: string;
   authorName: string;
   contactEmail: string;
   isNewRequest: boolean;
 }
 
-function parseCreateInput(raw: unknown): {
+function parseCreateInput(
+  raw: unknown,
+  viewer: Zone2Viewer | null,
+): {
   input: RequestInput;
   fields: FieldErrors;
 } {
@@ -216,8 +289,9 @@ function parseCreateInput(raw: unknown): {
     description: cleanParagraph(payload.description),
     useCase: cleanParagraph(payload.useCase),
     category: cleanLine(payload.category),
-    authorName: cleanLine(payload.authorName),
-    contactEmail: cleanLine(payload.contactEmail).toLowerCase(),
+    newCategory: cleanLine(payload.newCategory),
+    authorName: viewer ? viewer.name : cleanLine(payload.authorName),
+    contactEmail: viewer ? "" : cleanLine(payload.contactEmail).toLowerCase(),
     isNewRequest: payload.isNewRequest === true,
   };
   const fields: FieldErrors = {};
@@ -240,24 +314,36 @@ function parseCreateInput(raw: unknown): {
     fields.useCase = `Keep this to ${LIMITS.useCase.max} characters or fewer.`;
   }
 
-  if (!CATEGORIES.has(input.category)) {
-    fields.category = "Pick the category that fits best.";
+  if (input.newCategory.length > 0) {
+    if (input.newCategory.length < CATEGORY_LABEL_LIMITS.min) {
+      fields.newCategory = `Use at least ${CATEGORY_LABEL_LIMITS.min} characters for the category name.`;
+    } else if (input.newCategory.length > CATEGORY_LABEL_LIMITS.max) {
+      fields.newCategory = `Keep the category name to ${CATEGORY_LABEL_LIMITS.max} characters or fewer.`;
+    }
+  } else if (
+    input.category.length < CATEGORY_KEY_LIMITS.min ||
+    input.category.length > CATEGORY_KEY_LIMITS.max ||
+    !CATEGORY_KEY_PATTERN.test(input.category)
+  ) {
+    fields.category = "Pick the category that fits best, or add a new one.";
   }
 
-  if (
-    input.authorName.length > 0 &&
-    (input.authorName.length < LIMITS.authorName.min ||
-      input.authorName.length > LIMITS.authorName.max)
-  ) {
-    fields.authorName = `Use ${LIMITS.authorName.min} to ${LIMITS.authorName.max} characters, or leave it blank.`;
-  }
+  if (!viewer) {
+    if (
+      input.authorName.length > 0 &&
+      (input.authorName.length < LIMITS.authorName.min ||
+        input.authorName.length > LIMITS.authorName.max)
+    ) {
+      fields.authorName = `Use ${LIMITS.authorName.min} to ${LIMITS.authorName.max} characters, or leave it blank.`;
+    }
 
-  if (
-    input.contactEmail.length > 0 &&
-    (input.contactEmail.length > LIMITS.email.max ||
-      !EMAIL_PATTERN.test(input.contactEmail))
-  ) {
-    fields.contactEmail = "Enter a valid email address, or leave it blank.";
+    if (
+      input.contactEmail.length > 0 &&
+      (input.contactEmail.length > LIMITS.email.max ||
+        !EMAIL_PATTERN.test(input.contactEmail))
+    ) {
+      fields.contactEmail = "Enter a valid email address, or leave it blank.";
+    }
   }
 
   if (!input.isNewRequest) {
@@ -268,7 +354,10 @@ function parseCreateInput(raw: unknown): {
   return { input, fields };
 }
 
-function fieldForRpcError(token: string): keyof FieldErrors | null {
+function fieldForRpcError(
+  token: string,
+  creatingCategory: boolean,
+): keyof FieldErrors | null {
   switch (token) {
     case "invalid_title":
     case "duplicate_title":
@@ -278,7 +367,7 @@ function fieldForRpcError(token: string): keyof FieldErrors | null {
     case "invalid_use_case":
       return "useCase";
     case "invalid_category":
-      return "category";
+      return creatingCategory ? "newCategory" : "category";
     case "invalid_author":
       return "authorName";
     case "invalid_email":
@@ -292,9 +381,12 @@ function fieldForRpcError(token: string): keyof FieldErrors | null {
 
 async function handleGetBoard(request: Request, env: Env): Promise<Response> {
   const voterId = readVoterId(request);
-  const result = await callRpc(env, "forum_get_board", {
-    p_voter_id: voterId,
-  });
+  const [result, viewer] = await Promise.all([
+    callRpc(env, "forum_get_board", {
+      p_voter_id: voterId,
+    }),
+    readZone2Viewer(request, env),
+  ]);
 
   if (!result.ok) {
     logError("board_load_failed", result.error.message);
@@ -305,7 +397,12 @@ async function handleGetBoard(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  return jsonResponse(result.data);
+  const data = result.data;
+  const body =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? { ...(data as Record<string, unknown>), viewer }
+      : data;
+  return jsonResponse(body);
 }
 
 async function handleCreateRequest(
@@ -337,7 +434,8 @@ async function handleCreateRequest(
     return errorResponse(400, "invalid_json", "The request body is not valid JSON.");
   }
 
-  const { input, fields } = parseCreateInput(parsedBody);
+  const viewer = await readZone2Viewer(request, env);
+  const { input, fields } = parseCreateInput(parsedBody, viewer);
   if (Object.keys(fields).length > 0) {
     return errorResponse(
       422,
@@ -350,17 +448,20 @@ async function handleCreateRequest(
   const existingVoterId = readVoterId(request);
   const voterId = existingVoterId ?? crypto.randomUUID();
   const clientHash = await hashClient(request);
+  const creatingCategory = input.newCategory.length > 0;
 
   const result = await callRpc(env, "forum_create_request", {
     p_title: input.title,
     p_description: input.description,
     p_use_case: input.useCase,
-    p_category: input.category,
+    p_category: creatingCategory ? "" : input.category,
     p_author_name: input.authorName || null,
     p_contact_email: input.contactEmail || null,
     p_voter_id: voterId,
     p_client_hash: clientHash,
     p_is_new_request: true,
+    p_author_account_id: viewer ? viewer.id : null,
+    p_new_category: creatingCategory ? input.newCategory : null,
   });
 
   if (!result.ok) {
@@ -386,7 +487,7 @@ async function handleCreateRequest(
       );
     }
 
-    const field = fieldForRpcError(token);
+    const field = fieldForRpcError(token, creatingCategory);
     if (field) {
       return errorResponse(
         422,
