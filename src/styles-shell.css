@@ -54,6 +54,7 @@
   --cat-integrations: light-dark(#5c6a00, #e7f36e);
   --cat-messages: light-dark(#0e7490, #7dd3fc);
   --cat-progress: light-dark(#946508, #f2c96b);
+  --cat-new-feature: light-dark(#576700, #e7f36e);
   --cat-bug-report: light-dark(#b42318, #ff9089);
   --cat-other: light-dark(#4d6468, #9bb2b0);
 
@@ -246,8 +247,12 @@ svg {
   gap: 2px;
 }
 
-.app-rail__inner > .rail-nav:last-of-type {
+.rail-collapse {
   margin-bottom: 16px;
+}
+
+.rail-collapse[hidden] {
+  display: none;
 }
 
 .rail-item {
@@ -309,12 +314,44 @@ svg {
   margin: 0 4.5px;
 }
 
-.rail-label {
-  margin: 18px 10px 6px;
+.rail-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  margin: 14px 0 4px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--faint);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
+  text-align: left;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rail-section-toggle:hover {
+  background: var(--chip);
+  color: var(--on-surface);
+}
+
+.rail-section-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.rail-section-toggle__chevron {
+  flex: none;
+  transition: transform 0.18s ease;
+}
+
+.rail-section-toggle__chevron.is-open {
+  transform: rotate(180deg);
 }
 
 .app-rail__foot {
@@ -669,6 +706,36 @@ svg {
   font-size: 15px;
 }
 
+.hero__signed-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 50px;
+  padding: 0 20px 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.hero__signed-in strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--on-surface);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero__signed-in .hero__check {
+  width: 20px;
+  height: 20px;
+}
+
 .hero__rules {
   display: flex;
   flex-wrap: wrap;
@@ -920,6 +987,13 @@ svg {
     min-width: 150px;
     height: 48px;
     padding: 0 18px;
+  }
+
+  .hero__signed-in {
+    flex: 1 1 100%;
+    justify-content: center;
+    height: 46px;
+    padding: 0 16px;
   }
 
   .hero__rules {
