@@ -1,7 +1,7 @@
 import { categoryTone, getCategory } from "../lib/categories";
-import { formatFullDate, timeAgo } from "../lib/format";
+import { formatFullDate, pluralize, timeAgo } from "../lib/format";
 import type { CategoryMeta, FeatureRequest } from "../lib/types";
-import { ArrowRightIcon } from "./Icons";
+import { ArrowRightIcon, CommentIcon } from "./Icons";
 import { VoteButton } from "./VoteButton";
 
 interface RequestCardProps {
@@ -26,6 +26,7 @@ export function RequestCard({
   onOpen,
 }: RequestCardProps) {
   const category = getCategory(request.category, categories);
+  const commentCount = request.comments?.length ?? 0;
   const classes = [
     "request-card",
     featured ? "request-card--featured" : "",
@@ -81,15 +82,26 @@ export function RequestCard({
               {timeAgo(request.createdAt)}
             </time>
           </span>
-          <button
-            type="button"
-            className="read-link"
-            onClick={() => onOpen(request.id)}
-            aria-label={`Read details for ${request.title}`}
-          >
-            Read details
-            <ArrowRightIcon size={14} />
-          </button>
+          <div className="request-card__footer-actions">
+            <button
+              type="button"
+              className={`comment-link ${commentCount > 0 ? "has-comments" : ""}`}
+              onClick={() => onOpen(request.id)}
+              aria-label={`${commentCount} ${pluralize(commentCount, "comment")} on ${request.title}. Open to read or add a comment.`}
+            >
+              <CommentIcon size={15} strokeWidth={1.9} />
+              <span>{commentCount}</span>
+            </button>
+            <button
+              type="button"
+              className="read-link"
+              onClick={() => onOpen(request.id)}
+              aria-label={`Read details for ${request.title}`}
+            >
+              Read details
+              <ArrowRightIcon size={14} />
+            </button>
+          </div>
         </div>
       </div>
 

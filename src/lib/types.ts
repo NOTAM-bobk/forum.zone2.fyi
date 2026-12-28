@@ -13,6 +13,18 @@ export interface Viewer {
   name: string;
 }
 
+export interface RequestComment {
+  id: string;
+  body: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface NewCommentInput {
+  body: string;
+  authorName: string;
+}
+
 export interface FeatureRequest {
   id: string;
   title: string;
@@ -24,6 +36,7 @@ export interface FeatureRequest {
   createdAt: string;
   voteCount: number;
   hasVoted: boolean;
+  comments: RequestComment[];
 }
 
 export interface BoardData {
