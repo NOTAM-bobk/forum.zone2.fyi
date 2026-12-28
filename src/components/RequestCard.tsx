@@ -1,11 +1,12 @@
-import { getCategory } from "../lib/categories";
+import { categoryTone, getCategory } from "../lib/categories";
 import { formatFullDate, timeAgo } from "../lib/format";
-import type { FeatureRequest } from "../lib/types";
+import type { CategoryMeta, FeatureRequest } from "../lib/types";
 import { ArrowRightIcon } from "./Icons";
 import { VoteButton } from "./VoteButton";
 
 interface RequestCardProps {
   request: FeatureRequest;
+  categories: CategoryMeta[];
   rank?: number;
   featured?: boolean;
   pending: boolean;
@@ -16,6 +17,7 @@ interface RequestCardProps {
 
 export function RequestCard({
   request,
+  categories,
   rank,
   featured = false,
   pending,
@@ -23,7 +25,7 @@ export function RequestCard({
   onVote,
   onOpen,
 }: RequestCardProps) {
-  const category = getCategory(request.category);
+  const category = getCategory(request.category, categories);
   const classes = [
     "request-card",
     featured ? "request-card--featured" : "",
@@ -38,24 +40,13 @@ export function RequestCard({
       className={classes}
       aria-labelledby={`request-title-${request.id}`}
     >
-      <div className="request-card__vote">
-        <VoteButton
-          voteCount={request.voteCount}
-          hasVoted={request.hasVoted}
-          pending={pending}
-          title={request.title}
-          size={featured ? "lg" : "md"}
-          onVote={() => onVote(request.id)}
-        />
-      </div>
-
       <div className="request-card__body">
         {rank !== undefined && (
           <span className="sr-only">Rank {rank}. </span>
         )}
         <div className="request-card__eyebrow">
           {featured && <span className="featured-badge">Most wanted</span>}
-          <span className={`category-chip category-chip--${category.key}`}>
+          <span className={`category-chip category-chip--${categoryTone(category.key)}`}>
             {category.label}
           </span>
         </div>
@@ -107,6 +98,17 @@ export function RequestCard({
           {rank}
         </div>
       )}
+
+      <div className="request-card__vote">
+        <VoteButton
+          voteCount={request.voteCount}
+          hasVoted={request.hasVoted}
+          pending={pending}
+          title={request.title}
+          size={featured ? "lg" : "md"}
+          onVote={() => onVote(request.id)}
+        />
+      </div>
     </article>
   );
 }
