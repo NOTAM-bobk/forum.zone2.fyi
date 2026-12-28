@@ -1,17 +1,17 @@
-export type CategoryKey =
-  | "training"
-  | "activities"
-  | "recovery"
-  | "ai-coach"
-  | "integrations"
-  | "messages"
-  | "progress"
-  | "bug-report"
-  | "other";
+export type CategoryKey = string;
 
-export type CategoryFilter = "all" | CategoryKey;
+export type CategoryFilter = string;
 
 export type SortMode = "top" | "newest";
+
+export interface CategoryMeta {
+  key: CategoryKey;
+  label: string;
+}
+
+export interface Viewer {
+  name: string;
+}
 
 export interface FeatureRequest {
   id: string;
@@ -19,10 +19,17 @@ export interface FeatureRequest {
   description: string;
   useCase: string;
   category: CategoryKey;
+  categoryLabel?: string;
   authorName: string;
   createdAt: string;
   voteCount: number;
   hasVoted: boolean;
+}
+
+export interface BoardData {
+  requests: FeatureRequest[];
+  categories: CategoryMeta[];
+  viewer: Viewer | null;
 }
 
 export interface VoteResult {
@@ -35,7 +42,8 @@ export interface NewRequestInput {
   title: string;
   description: string;
   useCase: string;
-  category: CategoryKey;
+  category: CategoryKey | "";
+  newCategory: string;
   authorName: string;
   contactEmail: string;
   isNewRequest: boolean;

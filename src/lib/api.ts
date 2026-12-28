@@ -1,6 +1,9 @@
+import { normalizeCategories } from "./categories";
 import type {
+  BoardData,
   FeatureRequest,
   NewRequestInput,
+  Viewer,
   VoteResult,
 } from "./types";
 
@@ -64,7 +67,15 @@ function assertBoardRequest(value: unknown): FeatureRequest {
   return value as FeatureRequest;
 }
 
-export async function fetchBoard(signal?: AbortSignal): Promise<FeatureRequest[]> {
+function normalizeViewer(value: unknown): Viewer | null {
+  if (!value || typeof value !== "object") return null;
+  const name = (value as { name?: unknown }).name;
+  return typeof name === "string" && name.trim().length > 0
+    ? { name: name.trim() }
+    : null;
+}
+
+export async function fetchBoard(signal?: AbortSignal): Promise<BoardData> {
   let response: Response;
   try {
     response = await fetch("/api/board", {
@@ -82,11 +93,19 @@ export async function fetchBoard(signal?: AbortSignal): Promise<FeatureRequest[]
   }
 
   if (!response.ok) await throwResponseError(response);
-  const payload = await readJson<{ requests?: unknown }>(response);
+  const payload = await readJson<{
+    requests?: unknown;
+    categories?: unknown;
+    viewer?: unknown;
+  }>(response);
   if (!payload || !Array.isArray(payload.requests)) {
     throw new ApiError("The board returned an unexpected response.");
   }
-  return payload.requests as FeatureRequest[];
+  return {
+    requests: payload.requests as FeatureRequest[],
+    categories: normalizeCategories(payload.categories),
+    viewer: normalizeViewer(payload.viewer),
+  };
 }
 
 export async function createRequest(
