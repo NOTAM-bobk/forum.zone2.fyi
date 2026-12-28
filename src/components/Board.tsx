@@ -122,14 +122,11 @@ export function Board({
     return (
       <section id="board" className="board" aria-labelledby="board-heading">
         <div className="board-message board-message--empty">
-          <h2 id="board-heading">No requests yet. Start the board.</h2>
-          <p>
-            Have a feature idea or found a bug? Share it. Your request starts
-            with one vote from you, and others can add theirs.
-          </p>
+          <h2 id="board-heading">No requests yet</h2>
+          <p>Share the first idea or bug. It starts with your vote.</p>
           <button type="button" className="btn btn--primary btn--lg" onClick={onShare}>
             <PlusIcon size={18} />
-            Share a request
+            Share an idea
           </button>
         </div>
       </section>
@@ -150,14 +147,10 @@ export function Board({
   const subtitle = trimmedQuery
     ? visibleRequests.length === 0
       ? `No requests match “${trimmedQuery}”.`
-      : `Requests that match “${trimmedQuery}”.`
-    : category !== "all"
-      ? sort === "top"
-        ? "Ranked by community votes."
-        : "Fresh requests in this category."
-      : sort === "top"
-        ? "Ranked by community votes. The top request leads the board."
-        : "Fresh requests, newest first.";
+      : `Results for “${trimmedQuery}”.`
+    : sort === "top"
+      ? "Ranked by votes."
+      : "Newest first.";
 
   const canFeature =
     sort === "top" && category === "all" && trimmedQuery.length === 0;
@@ -172,7 +165,7 @@ export function Board({
     <section id="board" className="board" aria-labelledby="board-heading">
       <div className="category-block">
         <h2 id="category-heading" className="section-label">
-          Browse by category
+          Categories
         </h2>
         <div
           className="category-row"
@@ -251,8 +244,8 @@ export function Board({
           </h3>
           <p>
             {trimmedQuery
-              ? "Try another word, check a different category, or share this idea if it is new."
-              : "Be the first to post in this category."}
+              ? "Try another word or category."
+              : "Be the first to post here."}
           </p>
           <div className="board-message__actions">
             {isFiltered && (
@@ -266,7 +259,7 @@ export function Board({
               onClick={() => onShareIdea(trimmedQuery)}
             >
               <PlusIcon size={17} />
-              {trimmedQuery ? "Share this idea" : "Share a request"}
+              {trimmedQuery ? "Share this idea" : "Share an idea"}
             </button>
           </div>
         </div>

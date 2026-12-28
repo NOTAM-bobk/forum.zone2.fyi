@@ -2,7 +2,9 @@ import { normalizeCategories } from "./categories";
 import type {
   BoardData,
   FeatureRequest,
+  NewCommentInput,
   NewRequestInput,
+  RequestComment,
   Viewer,
   VoteResult,
 } from "./types";
@@ -60,11 +62,38 @@ export function errorMessage(
   return fallback;
 }
 
+function normalizeComments(value: unknown): RequestComment[] {
+  if (!Array.isArray(value)) return [];
+  const comments: RequestComment[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (
+      typeof record.id !== "string" ||
+      typeof record.body !== "string" ||
+      typeof record.createdAt !== "string"
+    ) {
+      continue;
+    }
+    comments.push({
+      id: record.id,
+      body: record.body,
+      authorName:
+        typeof record.authorName === "string" && record.authorName.trim()
+          ? record.authorName.trim()
+          : "Anonymous athlete",
+      createdAt: record.createdAt,
+    });
+  }
+  return comments;
+}
+
 function assertBoardRequest(value: unknown): FeatureRequest {
   if (!value || typeof value !== "object") {
     throw new ApiError("The server returned an unexpected response.");
   }
-  return value as FeatureRequest;
+  const request = value as FeatureRequest;
+  return { ...request, comments: normalizeComments(request.comments) };
 }
 
 function normalizeViewer(value: unknown): Viewer | null {
@@ -102,7 +131,7 @@ export async function fetchBoard(signal?: AbortSignal): Promise<BoardData> {
     throw new ApiError("The board returned an unexpected response.");
   }
   return {
-    requests: payload.requests as FeatureRequest[],
+    requests: (payload.requests as unknown[]).map(assertBoardRequest),
     categories: normalizeCategories(payload.categories),
     viewer: normalizeViewer(payload.viewer),
   };
@@ -153,4 +182,49 @@ export async function toggleVote(requestId: string): Promise<VoteResult> {
     throw new ApiError("The server returned an unexpected response.");
   }
   return payload.vote as VoteResult;
+}
+
+export async function addComment(
+  requestId: string,
+  input: NewCommentInput,
+): Promise<RequestComment> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/requests/${encodeURIComponent(requestId)}/comments`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify(input),
+      },
+    );
+  } catch {
+    throw new ApiError(
+      "Could not reach the board. Check your connection and try again.",
+    );
+  }
+
+  if (!response.ok) await throwResponseError(response);
+  const payload = await readJson<{ comment?: unknown }>(response);
+  const comment = payload?.comment;
+  if (!comment || typeof comment !== "object") {
+    throw new ApiError("The server returned an unexpected response.");
+  }
+  const record = comment as Record<string, unknown>;
+  return {
+    id: typeof record.id === "string" ? record.id : "",
+    body: typeof record.body === "string" ? record.body : input.body.trim(),
+    authorName:
+      typeof record.authorName === "string" && record.authorName.trim()
+        ? record.authorName.trim()
+        : input.authorName.trim() || "Anonymous athlete",
+    createdAt:
+      typeof record.createdAt === "string"
+        ? record.createdAt
+        : new Date().toISOString(),
+  };
 }
