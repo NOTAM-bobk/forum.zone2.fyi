@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { errorMessage } from "../lib/api";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { ApiError, errorMessage } from "../lib/api";
 import { categoryTone, getCategory } from "../lib/categories";
 import { copyToClipboard } from "../lib/clipboard";
 import { formatFullDate, timeAgo } from "../lib/format";
-import type { CategoryMeta, FeatureRequest } from "../lib/types";
+import type {
+  CategoryMeta,
+  FeatureRequest,
+  NewCommentInput,
+  RequestComment,
+  Viewer,
+} from "../lib/types";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -16,23 +27,44 @@ import { VoteButton } from "./VoteButton";
 interface RequestDetailProps {
   request: FeatureRequest;
   categories: CategoryMeta[];
+  viewer: Viewer | null;
   pending: boolean;
   onVote: (id: string) => Promise<void>;
+  onAddComment: (input: NewCommentInput) => Promise<RequestComment>;
   onClose: () => void;
+}
+
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0]!.charAt(0);
+  const last = parts.length > 1 ? parts[parts.length - 1]!.charAt(0) : "";
+  return `${first}${last}`.toUpperCase();
 }
 
 export function RequestDetail({
   request,
   categories,
+  viewer,
   pending,
   onVote,
+  onAddComment,
   onClose,
 }: RequestDetailProps) {
   const [voteError, setVoteError] = useState<string | null>(null);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [commentBody, setCommentBody] = useState("");
+  const [commentName, setCommentName] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [commentFields, setCommentFields] = useState<Record<string, string>>({});
+  const [posting, setPosting] = useState(false);
+  const [newCommentId, setNewCommentId] = useState<string | null>(null);
   const copyTimer = useRef<number | null>(null);
+  const commentsEndRef = useRef<HTMLDivElement>(null);
+
   const category = getCategory(request.category, categories);
   const isBug = request.category === "bug-report";
+  const comments = request.comments ?? [];
   const postedBy =
     request.authorName === "Anonymous athlete"
       ? "Posted anonymously"
@@ -41,6 +73,10 @@ export function RequestDetail({
   useEffect(() => {
     setVoteError(null);
     setCopyState("idle");
+    setCommentError(null);
+    setCommentFields({});
+    setNewCommentId(null);
+    setCommentBody("");
   }, [request.id]);
 
   useEffect(() => {
@@ -66,6 +102,51 @@ export function RequestDetail({
     setCopyState(copied ? "copied" : "failed");
     if (copyTimer.current) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopyState("idle"), 2400);
+  }
+
+  function clearCommentField(name: string) {
+    setCommentFields((previous) => {
+      if (!(name in previous)) return previous;
+      const next = { ...previous };
+      delete next[name];
+      return next;
+    });
+  }
+
+  async function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (posting) return;
+
+    const body = commentBody.trim();
+    if (body.length < 2) {
+      setCommentFields({ body: "Write a comment first." });
+      return;
+    }
+
+    setPosting(true);
+    setCommentError(null);
+    setCommentFields({});
+    try {
+      const comment = await onAddComment({
+        body,
+        authorName: viewer ? viewer.name : commentName.trim(),
+      });
+      setCommentBody("");
+      setNewCommentId(comment.id);
+      window.requestAnimationFrame(() => {
+        commentsEndRef.current?.scrollIntoView({ block: "nearest" });
+      });
+    } catch (error) {
+      if (error instanceof ApiError && Object.keys(error.fields).length > 0) {
+        setCommentFields(error.fields);
+      } else {
+        setCommentError(
+          errorMessage(error, "Your comment could not be posted. Please try again."),
+        );
+      }
+    } finally {
+      setPosting(false);
+    }
   }
 
   return (
@@ -151,8 +232,131 @@ export function RequestDetail({
           <p>{request.useCase}</p>
         </section>
 
+        <section
+          className="detail__section comments"
+          aria-labelledby="detail-comments-heading"
+        >
+          <h3 id="detail-comments-heading" className="comments__heading">
+            <span>Comments</span>
+            <span className="comments__count" aria-live="polite">
+              {comments.length}
+            </span>
+          </h3>
+
+          {comments.length === 0 ? (
+            <p className="comments__empty">No comments yet. Start the conversation.</p>
+          ) : (
+            <ul className="comments__list">
+              {comments.map((comment) => (
+                <li
+                  key={comment.id}
+                  id={`comment-${comment.id}`}
+                  className={`comment ${comment.id === newCommentId ? "is-new" : ""}`}
+                >
+                  <span className="comment__avatar" aria-hidden="true">
+                    {initialsFor(comment.authorName)}
+                  </span>
+                  <div className="comment__content">
+                    <p className="comment__meta">
+                      <strong>{comment.authorName}</strong>
+                      <time
+                        dateTime={comment.createdAt}
+                        title={formatFullDate(comment.createdAt)}
+                      >
+                        {timeAgo(comment.createdAt)}
+                      </time>
+                    </p>
+                    <p className="comment__body">{comment.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div ref={commentsEndRef} aria-hidden="true" />
+
+          <form className="comment-form" onSubmit={handleCommentSubmit} noValidate>
+            <label className="sr-only" htmlFor="comment-body">
+              Write a comment
+            </label>
+            <textarea
+              id="comment-body"
+              className="input textarea comment-form__input"
+              value={commentBody}
+              onChange={(event) => {
+                setCommentBody(event.target.value);
+                clearCommentField("body");
+              }}
+              maxLength={600}
+              rows={3}
+              placeholder="Add a comment…"
+              aria-invalid={Boolean(commentFields.body)}
+              aria-describedby={commentFields.body ? "comment-body-error" : undefined}
+            />
+            {commentFields.body && (
+              <p id="comment-body-error" className="field__error">
+                {commentFields.body}
+              </p>
+            )}
+
+            <div className="comment-form__row">
+              {viewer ? (
+                <span className="comment-form__who">
+                  <span className="composer-account__icon" aria-hidden="true">
+                    <CheckIcon size={12} strokeWidth={2.8} />
+                  </span>
+                  {viewer.name}
+                </span>
+              ) : (
+                <div className="comment-form__name">
+                  <label className="sr-only" htmlFor="comment-name">
+                    Your name (optional)
+                  </label>
+                  <input
+                    id="comment-name"
+                    className="input comment-form__name-input"
+                    type="text"
+                    value={commentName}
+                    onChange={(event) => {
+                      setCommentName(event.target.value);
+                      clearCommentField("authorName");
+                    }}
+                    maxLength={32}
+                    placeholder="Name (optional)"
+                    autoComplete="name"
+                    aria-invalid={Boolean(commentFields.authorName)}
+                    aria-describedby={
+                      commentFields.authorName ? "comment-name-error" : undefined
+                    }
+                  />
+                </div>
+              )}
+              <span className="comment-form__count" aria-hidden="true">
+                {commentBody.length}/600
+              </span>
+              <button
+                type="submit"
+                className="btn btn--primary btn--sm comment-form__submit"
+                aria-busy={posting || undefined}
+                disabled={posting}
+              >
+                {posting && <span className="spinner" aria-hidden="true" />}
+                {posting ? "Posting…" : "Post comment"}
+              </button>
+            </div>
+            {!viewer && commentFields.authorName && (
+              <p id="comment-name-error" className="field__error">
+                {commentFields.authorName}
+              </p>
+            )}
+            {commentError && (
+              <div className="form-alert" role="alert">
+                {commentError}
+              </div>
+            )}
+          </form>
+        </section>
+
         <div className="detail__footer">
-          <p>One vote per request. Click the vote button again to remove your vote.</p>
           <button type="button" className="read-link" onClick={onClose}>
             Back to the board
             <ArrowRightIcon size={14} />
