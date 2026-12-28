@@ -5,9 +5,9 @@
 -- CREATE OR REPLACE, and existing data is left untouched.
 --
 -- Security model:
---   * RLS is enabled on all three tables and direct table access is revoked
+--   * RLS is enabled on all four tables and direct table access is revoked
 --     from anon and authenticated.
---   * The browser talks to the database only through the three SECURITY DEFINER
+--   * The browser talks to the database only through the SECURITY DEFINER
 --     functions below, which validate every field, block duplicate titles,
 --     enforce rate limits, and never return voter ids, client hashes, or emails.
 
@@ -69,6 +69,18 @@ create table if not exists public.forum_votes (
   primary key (request_id, voter_id)
 );
 
+create table if not exists public.forum_comments (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references public.forum_requests (id) on delete cascade,
+  body text not null,
+  author_name text,
+  author_account_id text,
+  voter_id uuid not null,
+  client_hash text,
+  created_at timestamptz not null default now(),
+  constraint forum_comments_body_len check (char_length(body) >= 2 and char_length(body) <= 600)
+);
+
 create unique index if not exists forum_requests_title_norm_idx
   on public.forum_requests (lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')));
 create index if not exists forum_requests_created_at_idx
@@ -83,14 +95,26 @@ create index if not exists forum_requests_account_idx
   where author_account_id is not null;
 create index if not exists forum_votes_voter_idx
   on public.forum_votes (voter_id);
+create index if not exists forum_comments_request_created_idx
+  on public.forum_comments (request_id, created_at asc);
+create index if not exists forum_comments_voter_created_idx
+  on public.forum_comments (voter_id, created_at desc);
+create index if not exists forum_comments_client_created_idx
+  on public.forum_comments (client_hash, created_at desc)
+  where client_hash is not null;
+create index if not exists forum_comments_account_created_idx
+  on public.forum_comments (author_account_id, created_at desc)
+  where author_account_id is not null;
 
 alter table public.forum_categories enable row level security;
 alter table public.forum_requests enable row level security;
 alter table public.forum_votes enable row level security;
+alter table public.forum_comments enable row level security;
 
 revoke all on table public.forum_categories from anon, authenticated;
 revoke all on table public.forum_requests from anon, authenticated;
 revoke all on table public.forum_votes from anon, authenticated;
+revoke all on table public.forum_comments from anon, authenticated;
 
 create or replace function public.forum_get_board(p_voter_id uuid default null::uuid)
 returns jsonb
@@ -113,7 +137,20 @@ as $function$
           'voteCount', r.vote_count,
           'hasVoted', case when p_voter_id is null then false else exists (
             select 1 from public.forum_votes fv where fv.request_id = r.id and fv.voter_id = p_voter_id
-          ) end
+          ) end,
+          'comments', coalesce((
+            select jsonb_agg(
+              jsonb_build_object(
+                'id', fc.id,
+                'body', fc.body,
+                'authorName', coalesce(nullif(fc.author_name, ''), 'Anonymous athlete'),
+                'createdAt', fc.created_at
+              )
+              order by fc.created_at asc
+            )
+            from public.forum_comments fc
+            where fc.request_id = r.id
+          ), '[]'::jsonb)
         )
         order by r.vote_count desc, r.created_at asc
       )
@@ -275,7 +312,8 @@ begin
     'authorName', coalesce(v_author_name, 'Anonymous athlete'),
     'createdAt', v_now,
     'voteCount', 1,
-    'hasVoted', true
+    'hasVoted', true,
+    'comments', '[]'::jsonb
   );
 end;
 $function$;
@@ -311,10 +349,69 @@ begin
 end;
 $function$;
 
+create or replace function public.forum_add_comment(
+  p_request_id uuid,
+  p_body text,
+  p_author_name text default null::text,
+  p_author_account_id text default null::text,
+  p_voter_id uuid default null::uuid,
+  p_client_hash text default null::text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  v_body text := btrim(replace(coalesce(p_body, ''), E'\r\n', E'\n'));
+  v_author_name text := nullif(btrim(regexp_replace(coalesce(p_author_name, ''), '[[:space:]]+', ' ', 'g')), '');
+  v_author_account_id text := nullif(btrim(coalesce(p_author_account_id, '')), '');
+  v_client_hash text := nullif(btrim(coalesce(p_client_hash, '')), '');
+  v_id uuid := gen_random_uuid();
+  v_now timestamptz := now();
+begin
+  if p_voter_id is null then
+    raise exception 'invalid_voter';
+  end if;
+  if p_request_id is null or not exists (select 1 from public.forum_requests fr where fr.id = p_request_id) then
+    raise exception 'request_not_found';
+  end if;
+  if char_length(v_body) < 2 or char_length(v_body) > 600 then
+    raise exception 'invalid_body';
+  end if;
+  if v_author_name is not null and (char_length(v_author_name) < 2 or char_length(v_author_name) > 60) then
+    raise exception 'invalid_author';
+  end if;
+  if v_author_account_id is not null and char_length(v_author_account_id) > 64 then
+    raise exception 'invalid_author';
+  end if;
+  if v_client_hash is not null and (select count(*) from public.forum_comments fc where fc.client_hash = v_client_hash and fc.created_at > now() - interval '10 minutes') >= 40 then
+    raise exception 'rate_limited';
+  end if;
+  if (select count(*) from public.forum_comments fc where fc.voter_id = p_voter_id and fc.created_at > now() - interval '10 minutes') >= 12 then
+    raise exception 'rate_limited';
+  end if;
+  if v_author_account_id is not null and (select count(*) from public.forum_comments fc where fc.author_account_id = v_author_account_id and fc.created_at > now() - interval '10 minutes') >= 12 then
+    raise exception 'rate_limited';
+  end if;
+  insert into public.forum_comments (id, request_id, body, author_name, author_account_id, voter_id, client_hash, created_at)
+    values (v_id, p_request_id, v_body, v_author_name, v_author_account_id, p_voter_id, v_client_hash, v_now);
+  return jsonb_build_object(
+    'id', v_id,
+    'requestId', p_request_id,
+    'body', v_body,
+    'authorName', coalesce(v_author_name, 'Anonymous athlete'),
+    'createdAt', v_now
+  );
+end;
+$function$;
+
 revoke all on function public.forum_get_board(uuid) from public;
 revoke all on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean, text, text) from public;
 revoke all on function public.forum_toggle_vote(uuid, uuid) from public;
+revoke all on function public.forum_add_comment(uuid, text, text, text, uuid, text) from public;
 
 grant execute on function public.forum_get_board(uuid) to anon, authenticated;
 grant execute on function public.forum_create_request(text, text, text, text, text, text, uuid, text, boolean, text, text) to anon, authenticated;
 grant execute on function public.forum_toggle_vote(uuid, uuid) to anon, authenticated;
+grant execute on function public.forum_add_comment(uuid, text, text, text, uuid, text) to anon, authenticated;
