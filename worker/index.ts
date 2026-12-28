@@ -46,6 +46,7 @@ const LIMITS = {
   useCase: { min: 10, max: 300 },
   authorName: { min: 2, max: 32 },
   email: { max: 254 },
+  commentBody: { min: 2, max: 600 },
 };
 
 function jsonResponse(
@@ -553,6 +554,151 @@ async function handleToggleVote(
   return jsonResponse({ vote: result.data }, 200, headers);
 }
 
+interface CommentInput {
+  body: string;
+  authorName: string;
+}
+
+function parseCommentInput(
+  raw: unknown,
+  viewer: Zone2Viewer | null,
+): { input: CommentInput; fields: FieldErrors } {
+  const payload =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const input: CommentInput = {
+    body: cleanParagraph(payload.body),
+    authorName: viewer ? viewer.name : cleanLine(payload.authorName),
+  };
+  const fields: FieldErrors = {};
+
+  if (input.body.length < LIMITS.commentBody.min) {
+    fields.body = "Write a comment first.";
+  } else if (input.body.length > LIMITS.commentBody.max) {
+    fields.body = `Keep the comment to ${LIMITS.commentBody.max} characters or fewer.`;
+  }
+
+  if (
+    !viewer &&
+    input.authorName.length > 0 &&
+    (input.authorName.length < LIMITS.authorName.min ||
+      input.authorName.length > LIMITS.authorName.max)
+  ) {
+    fields.authorName = `Use ${LIMITS.authorName.min} to ${LIMITS.authorName.max} characters, or leave it blank.`;
+  }
+
+  return { input, fields };
+}
+
+async function handleAddComment(
+  request: Request,
+  env: Env,
+  requestId: string,
+): Promise<Response> {
+  if (!UUID_PATTERN.test(requestId)) {
+    return errorResponse(404, "request_not_found", "That request does not exist.");
+  }
+
+  const declaredLength = Number(request.headers.get("Content-Length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return errorResponse(
+      413,
+      "payload_too_large",
+      "That comment is too large to send.",
+    );
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_BODY_BYTES) {
+    return errorResponse(
+      413,
+      "payload_too_large",
+      "That comment is too large to send.",
+    );
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawBody);
+  } catch {
+    return errorResponse(400, "invalid_json", "The request body is not valid JSON.");
+  }
+
+  const viewer = await readZone2Viewer(request, env);
+  const { input, fields } = parseCommentInput(parsedBody, viewer);
+  if (Object.keys(fields).length > 0) {
+    return errorResponse(
+      422,
+      "validation_failed",
+      "Check the highlighted fields and try again.",
+      fields,
+    );
+  }
+
+  const existingVoterId = readVoterId(request);
+  const voterId = existingVoterId ?? crypto.randomUUID();
+  const clientHash = await hashClient(request);
+
+  const result = await callRpc(env, "forum_add_comment", {
+    p_request_id: requestId.toLowerCase(),
+    p_body: input.body,
+    p_author_name: input.authorName || null,
+    p_author_account_id: viewer ? viewer.id : null,
+    p_voter_id: voterId,
+    p_client_hash: clientHash,
+  });
+
+  if (!result.ok) {
+    const token = result.error.message;
+
+    if (token === "request_not_found") {
+      return errorResponse(
+        404,
+        "request_not_found",
+        "That request does not exist.",
+      );
+    }
+
+    if (token === "rate_limited") {
+      return errorResponse(
+        429,
+        "rate_limited",
+        "You have posted a few comments already. Please wait a few minutes and try again.",
+      );
+    }
+
+    if (token === "invalid_body") {
+      return errorResponse(
+        422,
+        "validation_failed",
+        "Check the highlighted fields and try again.",
+        { body: "Write a comment of 2 to 600 characters." },
+      );
+    }
+
+    if (token === "invalid_author") {
+      return errorResponse(
+        422,
+        "validation_failed",
+        "Check the highlighted fields and try again.",
+        { authorName: "Use 2 to 32 characters, or leave your name blank." },
+      );
+    }
+
+    logError("comment_create_failed", token);
+    return errorResponse(
+      502,
+      "comment_failed",
+      "Your comment could not be posted. Please try again.",
+    );
+  }
+
+  const headers: HeadersInit = existingVoterId
+    ? {}
+    : { "Set-Cookie": voterCookie(request, voterId) };
+
+  return jsonResponse({ comment: result.data }, 201, headers);
+}
+
 async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
@@ -596,6 +742,22 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       return errorResponse(404, "request_not_found", "That request does not exist.");
     }
     return handleToggleVote(request, env, requestId);
+  }
+
+  const commentsMatch = /^\/api\/requests\/([^/]+)\/comments$/.exec(pathname);
+  if (commentsMatch) {
+    if (request.method !== "POST") {
+      return errorResponse(405, "method_not_allowed", "Method not allowed.", undefined, {
+        Allow: "POST",
+      });
+    }
+    let requestId: string;
+    try {
+      requestId = decodeURIComponent(commentsMatch[1]);
+    } catch {
+      return errorResponse(404, "request_not_found", "That request does not exist.");
+    }
+    return handleAddComment(request, env, requestId);
   }
 
   return errorResponse(404, "not_found", "API route not found.");
